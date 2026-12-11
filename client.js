@@ -19,9 +19,12 @@ const { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExterna
 const NS = 'huayou.crm'
 /** Main-panel key and sidebar entry id. */
 const PANEL_ID = 'huayou-crm'
+/** Visible console build version; tools/build.mjs requires it to match package.json. */
+const APP_VERSION = '1.3.0'
+
 /** Versioned local storage key. */
 const STORAGE_KEY = 'dsh.huayou-crm.state.v1'
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 2
 
 /**
  * Lifecycle stages in order. `funnel` stages are counted in the funnel board;
@@ -45,6 +48,22 @@ const CLOSED_STAGES = STAGES.filter(stage => stage.closed)
 
 /** Priority dimensions, in display order. */
 const DIMS = ['need', 'ability', 'fit', 'timing', 'relation', 'competition']
+
+/** Contact roles, in display order; stored verbatim in contact.role. */
+const CONTACT_ROLES = ['决策人', '关键影响人', '执行对接', '内部推荐', '驻厂对接', '其他']
+const CONTACT_ROLE_KEYS = {
+  '决策人': 'contactRole.decision',
+  '关键影响人': 'contactRole.influence',
+  '执行对接': 'contactRole.executor',
+  '内部推荐': 'contactRole.referral',
+  '驻厂对接': 'contactRole.onsite',
+  '其他': 'contactRole.other',
+}
+
+/** Relationship-depth model: level points plus a role bonus. */
+const RELATION_LEVEL_POINTS = 12
+const RELATION_ROLE_BONUS = { '决策人': 14, '关键影响人': 10, '执行对接': 6, '内部推荐': 8, '驻厂对接': 6, '其他': 2 }
+const RELATION_ROLE_PRIORITY = { '决策人': 4, '关键影响人': 3, '内部推荐': 2, '执行对接': 1, '驻厂对接': 1, '其他': 0 }
 /** Alert kinds, in display order. */
 const ALERT_KINDS = ['payment', 'delivery', 'stall', 'change']
 const SEVERITY_RANK = { high: 0, medium: 1, low: 2 }
@@ -66,6 +85,7 @@ const COPY_ZH = {
   'panel.title': '华右客户开发作战台',
   'panel.subtitle': '单人市场开发 · 制造业客户全生命周期台账',
   'panel.hint': '数据存于本机，仅本设备可见',
+  'panel.versionTitle': '当前插件版本 {version}',
   'common.add': '新增',
   'common.edit': '编辑',
   'common.delete': '删除',
@@ -175,6 +195,40 @@ const COPY_ZH = {
   'detail.emptyMonthly': '还没有月度经营记录；登记后可测算营收、成本与毛利',
   'detail.emptyChanges': '没有客户异动记录',
   'detail.emptyTimeline': '还没有时间线记录',
+  'detail.contacts.title': '联系人',
+  'detail.contacts.count': '{n} 位联系人',
+  'detail.contacts.add': '新增联系人',
+  'detail.contacts.empty': '还没有联系人；添加决策人、对接人后可自动计算关系深度。',
+  'detail.contacts.primary': '主要',
+  'detail.contacts.makePrimary': '设为主要',
+  'detail.relation.basis': '关系深度 {value}：{name}（{role}，强度 {level}）',
+  'detail.relation.manual': '关系深度 {value}：手动覆盖',
+  'detail.relation.none': '关系深度 {value}：无联系人，使用手填分值',
+  'contact.unnamed': '未命名联系人',
+  'contact.createTitle': '新增联系人',
+  'contact.editTitle': '编辑联系人',
+  'contact.nameRequired': '请至少填写姓名或电话',
+  'contact.role': '角色',
+  'contact.level': '关系强度（1–5）',
+  'contact.levelValue': '强度 {level}',
+  'contact.isPrimary': '设为主要联系人',
+  'contact.note': '备注',
+  'contactRole.decision': '决策人',
+  'contactRole.influence': '关键影响人',
+  'contactRole.executor': '执行对接',
+  'contactRole.referral': '内部推荐',
+  'contactRole.onsite': '驻厂对接',
+  'contactRole.other': '其他',
+  'ledger.row.contactOne': '关键联系人：{name}{title}',
+  'ledger.row.contactMany': '{n} 位联系人',
+  'customer.addContact': '新增联系人',
+  'customer.contactsEmpty': '还没有联系人，可先添加一位决策人或对接人',
+  'customer.relationAutoValue': '自动计算：{value} 分',
+  'customer.relationAutoHint': '取关系强度最高的联系人，再按角色加成',
+  'customer.relationManual': '手动覆盖关系深度',
+  'followup.contactSelect': '本次对接人',
+  'followup.noContact': '不指定',
+  'followup.legacyContact': '原记录对接人：{name}',
   'detail.overview.profile': '客户档案',
   'detail.overview.contact': '关键联系人',
   'detail.overview.business': '合作信息',
@@ -191,7 +245,8 @@ const COPY_ZH = {
   'fields.source': '线索来源',
   'fields.contactName': '联系人',
   'fields.contactTitle': '职务',
-  'fields.contactPhone': '电话 / 微信',
+  'fields.contactPhone': '电话',
+  'fields.contactWechat': '微信',
   'fields.lines': '意向产品线',
   'fields.stage': '关联阶段',
   'fields.needHeadcount': '需求人数',
@@ -365,7 +420,7 @@ const COPY_ZH = {
 
   'import.button': '批量导入',
   'import.title': '批量导入客户',
-  'import.hint': '粘贴 CSV 文本，或选择 .csv 文件。按列名匹配、与列顺序无关；「客户名称」必填，缺名与重名的行会跳过并在结果中列出。',
+  'import.hint': '粘贴 CSV 文本，或选择 .csv 文件。按列名匹配、与列顺序无关；「客户名称」必填。已存在的客户按名称更新（热度评分初值、备注线索字段、联系人），不会新增重复客户，也不会改动阶段、下一步计划与跟进记录。',
   'import.headerHint': '可用表头：建议等级, 客户名称, 城市, 在招岗位数, 岗位类别, 在招岗位, 薪资区间(元/月), 最近发布时间, 行业, 规模, 来源站点, 客户属性, 联系人, 电话, 岗位链接, 评分, 建议动作',
   'import.file': '选择 .csv 文件',
   'import.fileLoaded': '已读取 {name}',
@@ -376,11 +431,10 @@ const COPY_ZH = {
   'import.noNameHeader': '未找到「客户名称」列，请检查表头',
   'import.empty': '请先粘贴 CSV 文本或选择 .csv 文件',
   'import.submit': '开始导入',
-  'import.result': '成功 {added} 条、跳过 {skipped} 条',
+  'import.result': '新增 {added} 条 / 更新 {updated} 条 / 跳过 {skipped} 条',
   'import.skippedLine': '第 {row} 行 · {name} · {reason}',
   'import.reason.missing': '缺少客户名称',
-  'import.reason.duplicate': '客户名称重复',
-  'import.done': '导入完成，台账已更新',
+  'import.done': '导入完成，台账已更新。评分初值为热度参考，按实际核实后再改维度即可重算。',
 
   'backup.button': '导出备份',
   'backup.title': '导出备份',
@@ -586,7 +640,7 @@ const FIELD_LABELS = {
   scale: '用工人数', source: '线索来源', contactName: '联系人', contactTitle: '职务',
   contactPhone: '电话 / 微信', needHeadcount: '需求人数', expectedFee: '预计月服务费',
   competitor: '竞争情况', note: '备注', nextAction: '下一步计划',
-  stage: '阶段', lines: '产品线', scores: '评分',
+  stage: '阶段', lines: '产品线', scores: '评分', contacts: '联系人', relationMode: '关系深度模式',
 }
 
 function defaultParams() {
@@ -611,6 +665,8 @@ function blankCustomer() {
     contactName: '',
     contactTitle: '',
     contactPhone: '',
+    contacts: [],
+    relationMode: 'auto',
     source: '园区拜访',
     lines: ['pl1'],
     stage: 'lead',
@@ -667,10 +723,159 @@ function normalizeCustomerKey(name) {
   return String(name ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase()
 }
 
+/** Suggested lead grade mapped to the same starting value on all six dimensions. */
+const LEAD_GRADE_SCORES = { A: 75, B: 62, C: 40 }
+const IMPORT_NOTE_START = '[线索池导入]'
+const IMPORT_NOTE_END = '[/线索池导入]'
+/** One field line of an import note block, current or 1.1.0 legacy form. */
+const IMPORT_NOTE_LINE = /^(?:城市|在招岗位数|岗位类别|在招岗位|薪资区间|最近发布时间|来源站点|岗位链接|客户属性|建议等级|平台评分)：|^评分=热度初值/
+
+/**
+ * Remove the import block from a customer note while keeping any text the
+ * operator wrote around it. Handles the unmarked 1.1.0 block (marker plus
+ * consecutive field lines) and the 1.2.0 block delimited by end markers.
+ */
+function stripImportBlock(note) {
+  const text = String(note ?? '')
+  if (text.trim() === '') return ''
+  const kept = []
+  let skipping = false
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim()
+    if (trimmed === IMPORT_NOTE_START) {
+      skipping = true
+      continue
+    }
+    if (trimmed === IMPORT_NOTE_END) {
+      skipping = false
+      continue
+    }
+    if (skipping) {
+      if (trimmed === '' || IMPORT_NOTE_LINE.test(trimmed)) continue
+      skipping = false
+    }
+    kept.push(line)
+  }
+  return kept.join('\n').trim()
+}
+
+/** Put a fresh import block after the operator's own note text. */
+function mergeImportNote(note, block) {
+  if (typeof block !== 'string' || block.trim() === '') return String(note ?? '')
+  const rest = stripImportBlock(note)
+  return rest === '' ? block : rest + '\n\n' + block
+}
+
+/**
+ * Pick the contact that represents the relationship: highest level, then the
+ * primary flag, then the role priority.
+ */
+function betterContact(left, right) {
+  const leftLevel = clamp(Math.round(asNum(left.level)), 1, 5)
+  const rightLevel = clamp(Math.round(asNum(right.level)), 1, 5)
+  if (leftLevel !== rightLevel) return leftLevel > rightLevel
+  if (left.isPrimary !== right.isPrimary) return left.isPrimary === true
+  return (RELATION_ROLE_PRIORITY[left.role] ?? 0) > (RELATION_ROLE_PRIORITY[right.role] ?? 0)
+}
+
+/** Keep exactly one primary contact; fall back to the strongest contact. */
+function ensurePrimaryContacts(contacts) {
+  const list = contacts.map(contact => ({ ...contact }))
+  if (list.length === 0) return list
+  let primaryIndex = list.findIndex(contact => contact.isPrimary === true)
+  if (primaryIndex < 0) {
+    primaryIndex = 0
+    for (let index = 1; index < list.length; index += 1) {
+      if (betterContact(list[index], list[primaryIndex])) primaryIndex = index
+    }
+  }
+  return list.map((contact, index) => ({ ...contact, isPrimary: index === primaryIndex }))
+}
+
+/** One contact record with safe defaults. */
+function normalizeContact(raw) {
+  const value = raw !== null && typeof raw === 'object' ? raw : {}
+  const role = CONTACT_ROLES.includes(value.role) ? value.role : '其他'
+  return {
+    id: typeof value.id === 'string' && value.id !== '' ? value.id : uid('ct'),
+    name: typeof value.name === 'string' ? value.name.trim() : '',
+    title: typeof value.title === 'string' ? value.title.trim() : '',
+    role,
+    phone: typeof value.phone === 'string' ? value.phone.trim() : '',
+    wechat: typeof value.wechat === 'string' ? value.wechat.trim() : '',
+    level: clamp(Math.round(asNum(value.level) || 3), 1, 5),
+    isPrimary: value.isPrimary === true,
+    note: typeof value.note === 'string' ? value.note.trim() : '',
+  }
+}
+
+/** Split a legacy free-form contact string into name and phone, keeping the original. */
+function splitLegacyContact(raw) {
+  const text = String(raw ?? '').trim()
+  const match = /1[3-9]\d{9}/.exec(text) ?? /(\d{7,})/.exec(text)
+  const phone = match === null ? '' : match[0]
+  const rest = (phone === '' ? text : text.replace(phone, '')).trim()
+  const name = rest.split(/[\s,，、;；:：/|]+/).filter(Boolean)[0] ?? ''
+  return {
+    id: uid('ct'),
+    name,
+    title: '',
+    role: '其他',
+    phone,
+    wechat: '',
+    level: 3,
+    isPrimary: true,
+    note: text,
+  }
+}
+
+/**
+ * Normalize a customer's contacts, migrating the 1.x single-contact fields
+ * (`contactName`/`contactTitle`/`contactPhone`, or a `contact` string) into
+ * `contacts[0]`. The original free-form string is kept in `note`.
+ */
+function normalizeContacts(rawContacts, rawCustomer) {
+  const list = Array.isArray(rawContacts)
+    ? rawContacts.filter(contact => contact !== null && typeof contact === 'object').map(normalizeContact)
+    : []
+  if (list.length === 0) {
+    const value = rawCustomer !== null && typeof rawCustomer === 'object' ? rawCustomer : {}
+    const name = typeof value.contactName === 'string' ? value.contactName.trim() : ''
+    const phone = typeof value.contactPhone === 'string' ? value.contactPhone.trim() : ''
+    const title = typeof value.contactTitle === 'string' ? value.contactTitle.trim() : ''
+    if (name !== '' || phone !== '') {
+      list.push({
+        id: uid('ct'), name, title, role: '其他', phone, wechat: '',
+        level: 3, isPrimary: true, note: '',
+      })
+    } else if (typeof value.contact === 'string' && value.contact.trim() !== '') {
+      list.push(splitLegacyContact(value.contact))
+    }
+  }
+  return ensurePrimaryContacts(list)
+}
+
+/** Relationship-depth result for one customer, with its evidence contact. */
+function relationOf(customer) {
+  const fallback = clamp(asNum(customer.scores?.relation), 0, 100)
+  const contacts = Array.isArray(customer.contacts) ? customer.contacts : []
+  if (customer.relationMode === 'manual') return { value: fallback, auto: false, reason: 'manual', contact: null }
+  if (contacts.length === 0) return { value: fallback, auto: false, reason: 'noContacts', contact: null }
+  let chosen = contacts[0]
+  for (const contact of contacts) {
+    if (betterContact(contact, chosen)) chosen = contact
+  }
+  const base = clamp(Math.round(asNum(chosen.level)), 1, 5) * RELATION_LEVEL_POINTS
+  const value = clamp(Math.round(base + (RELATION_ROLE_BONUS[chosen.role] ?? 0)), 0, 100)
+  return { value, auto: true, reason: 'auto', contact: chosen }
+}
+
 function normalizeCustomer(raw) {
   const base = blankCustomer()
   const value = raw !== null && typeof raw === 'object' ? raw : {}
   const lines = Array.isArray(value.lines) && value.lines.length > 0 ? value.lines.slice() : base.lines
+  const contacts = normalizeContacts(value.contacts, value)
+  const primary = contacts.find(contact => contact.isPrimary) ?? contacts[0] ?? null
   return {
     ...base,
     ...value,
@@ -680,9 +885,11 @@ function normalizeCustomer(raw) {
     district: typeof value.district === 'string' ? value.district : '',
     industry: typeof value.industry === 'string' ? value.industry : '',
     scale: Math.max(0, asNum(value.scale)),
-    contactName: typeof value.contactName === 'string' ? value.contactName : '',
-    contactTitle: typeof value.contactTitle === 'string' ? value.contactTitle : '',
-    contactPhone: typeof value.contactPhone === 'string' ? value.contactPhone : '',
+    contacts,
+    relationMode: value.relationMode === 'manual' ? 'manual' : 'auto',
+    contactName: primary === null ? '' : primary.name,
+    contactTitle: primary === null ? '' : primary.title,
+    contactPhone: primary === null ? '' : primary.phone,
     source: typeof value.source === 'string' && value.source !== '' ? value.source : base.source,
     lines,
     stage: STAGE_BY_ID[value.stage] === undefined ? 'lead' : value.stage,
@@ -731,7 +938,8 @@ function normalizeParams(raw) {
 
 function normalizeState(raw) {
   if (raw === null || typeof raw !== 'object') return null
-  if (raw.version !== SCHEMA_VERSION) return null
+  // Version 1 held the single-contact fields; normalizeCustomer migrates them.
+  if (raw.version !== 1 && raw.version !== SCHEMA_VERSION) return null
   const base = seedState()
   const arrayOf = (value) => (Array.isArray(value) ? value : [])
   return {
@@ -819,9 +1027,8 @@ function createStore() {
         name: String(draft.name ?? '').trim(),
         district: String(draft.district ?? '').trim(),
         industry: String(draft.industry ?? '').trim(),
-        contactName: String(draft.contactName ?? '').trim(),
-        contactTitle: String(draft.contactTitle ?? '').trim(),
-        contactPhone: String(draft.contactPhone ?? '').trim(),
+        contacts: normalizeContacts(draft.contacts, draft),
+        relationMode: draft.relationMode === 'manual' ? 'manual' : 'auto',
         competitor: String(draft.competitor ?? '').trim(),
         note: String(draft.note ?? '').trim(),
         nextAction: String(draft.nextAction ?? '').trim(),
@@ -832,6 +1039,10 @@ function createStore() {
         lines: Array.isArray(draft.lines) && draft.lines.length > 0 ? draft.lines.slice() : base.lines,
         stage: STAGE_BY_ID[draft.stage] === undefined ? 'lead' : draft.stage,
       }
+      const primary = clean.contacts.find(contact => contact.isPrimary) ?? clean.contacts[0] ?? null
+      clean.contactName = primary === null ? '' : primary.name
+      clean.contactTitle = primary === null ? '' : primary.title
+      clean.contactPhone = primary === null ? '' : primary.phone
       if (draft.id) {
         const previous = db.customers.find(customer => customer.id === draft.id)
         if (previous === undefined) return db
@@ -872,12 +1083,18 @@ function createStore() {
     mutate((db) => {
       const customer = db.customers.find(candidate => candidate.id === draft.customerId)
       if (customer === undefined) return db
+      const contactId = String(draft.contactId ?? '')
+      const linked = contactId === '' ? null : (customer.contacts ?? []).find(contact => contact.id === contactId) ?? null
+      const contactName = linked === null
+        ? String(draft.contact ?? '').trim()
+        : (linked.name || linked.phone || linked.title || '联系人')
       const record = {
         id: draft.id || uid('f'),
         customerId: draft.customerId,
         at: typeof draft.at === 'string' && draft.at !== '' ? draft.at : nowISO(),
         channel: String(draft.channel ?? '电话'),
-        contact: String(draft.contact ?? '').trim(),
+        contactId,
+        contact: contactName,
         content: String(draft.content ?? '').trim(),
         outcome: String(draft.outcome ?? '').trim(),
         nextStep: String(draft.nextStep ?? '').trim(),
@@ -891,7 +1108,8 @@ function createStore() {
       const previousLatest = new Date(customer.lastContactAt || 0).getTime()
       const lastContactAt = Number.isFinite(latest) && latest > previousLatest ? record.at : customer.lastContactAt
       const touched = touchCustomer({ ...db, followUps }, draft.customerId, { lastContactAt })
-      const detail = [record.content, record.outcome === '' ? '' : '反馈：' + record.outcome, record.nextStep === '' ? '' : '下一步：' + record.nextStep]
+      const detail = [record.contact === '' ? '' : '对接人：' + record.contact, record.content,
+        record.outcome === '' ? '' : '反馈：' + record.outcome, record.nextStep === '' ? '' : '下一步：' + record.nextStep]
         .filter(part => part !== '').join('；')
       return appendEvent(touched, draft.customerId, 'followup', (exists ? '编辑跟进（' : '跟进记录（') + record.channel + '）', truncate(detail, 200))
     })
@@ -1005,6 +1223,59 @@ function createStore() {
     })
   }
 
+  /** Add or edit one contact; exactly one primary contact survives. */
+  const saveContact = (customerId, draft) => {
+    mutate((db) => {
+      const customer = db.customers.find(candidate => candidate.id === customerId)
+      if (customer === undefined) return db
+      const contact = normalizeContact(draft)
+      const contacts = Array.isArray(customer.contacts) ? customer.contacts.slice() : []
+      const exists = draft.id && contacts.some(candidate => candidate.id === draft.id)
+      const nextList = exists
+        ? contacts.map(candidate => (candidate.id === contact.id ? contact : candidate))
+        : contacts.concat([contact])
+      const cleared = contact.isPrimary
+        ? nextList.map(candidate => (candidate.id === contact.id ? candidate : { ...candidate, isPrimary: false }))
+        : nextList
+      const ensured = ensurePrimaryContacts(cleared)
+      const primary = ensured.find(candidate => candidate.isPrimary) ?? ensured[0] ?? null
+      const updated = {
+        ...customer,
+        contacts: ensured,
+        contactName: primary === null ? '' : primary.name,
+        contactTitle: primary === null ? '' : primary.title,
+        contactPhone: primary === null ? '' : primary.phone,
+        updatedAt: nowISO(),
+      }
+      const nextDb = { ...db, customers: db.customers.map(candidate => (candidate.id === customerId ? updated : candidate)) }
+      return appendEvent(nextDb, customerId, 'customer', (exists ? '更新联系人：' : '新增联系人：') + (contact.name || contact.phone || '联系人'),
+        [contact.role, '强度 ' + contact.level, contact.phone, contact.wechat].filter(part => part !== '').join(' · '))
+    })
+  }
+
+  /** Remove one contact and re-elect a primary from the rest. */
+  const removeContact = (customerId, contactId) => {
+    mutate((db) => {
+      const customer = db.customers.find(candidate => candidate.id === customerId)
+      if (customer === undefined) return db
+      const contacts = Array.isArray(customer.contacts) ? customer.contacts : []
+      const target = contacts.find(contact => contact.id === contactId)
+      if (target === undefined) return db
+      const ensured = ensurePrimaryContacts(contacts.filter(contact => contact.id !== contactId))
+      const primary = ensured.find(contact => contact.isPrimary) ?? ensured[0] ?? null
+      const updated = {
+        ...customer,
+        contacts: ensured,
+        contactName: primary === null ? '' : primary.name,
+        contactTitle: primary === null ? '' : primary.title,
+        contactPhone: primary === null ? '' : primary.phone,
+        updatedAt: nowISO(),
+      }
+      const nextDb = { ...db, customers: db.customers.map(candidate => (candidate.id === customerId ? updated : candidate)) }
+      return appendEvent(nextDb, customerId, 'customer', '删除联系人：' + (target.name || target.phone || '联系人'), target.role)
+    })
+  }
+
   const saveParams = (draft) => {
     mutate((db) => ({ ...db, params: normalizeParams(draft) }))
   }
@@ -1014,18 +1285,24 @@ function createStore() {
   }
 
   /**
-   * Add many customers at once. Dedupe is by `normalizeCustomerKey` against
-   * the existing ledger and within the batch; blank names and duplicates are
-   * reported per source line instead of being written.
-   * @param candidates - `{ line, draft }` pairs already mapped from CSV rows.
-   * @returns added count and the skipped rows with a reason code.
+   * Upsert many customers from the lead pool. A name that already exists
+   * (`normalizeCustomerKey`) updates only the score seed, the import block in
+   * the note and the contact, leaving stage, next action, follow-ups and every
+   * other manual edit in place. Blank names are reported per source line.
+   * @param candidates - `{ line, draft, scoreSeed, noteBlock }` from the importer.
+   * @returns added / updated counts and skipped rows with a reason code.
    */
   const importCustomers = (candidates) => {
-    const outcome = { added: 0, skipped: [] }
+    const outcome = { added: 0, updated: 0, skipped: [] }
     mutate((db) => {
       const at = nowISO()
-      const seen = new Set(db.customers.map(customer => normalizeCustomerKey(customer.name)))
-      const created = []
+      const customers = db.customers.slice()
+      const index = new Map()
+      for (const customer of customers) {
+        const key = normalizeCustomerKey(customer.name)
+        if (!index.has(key)) index.set(key, customer)
+      }
+      const events = []
       for (const candidate of candidates) {
         const draft = candidate !== null && typeof candidate === 'object' ? candidate.draft : null
         const name = String(draft?.name ?? '').trim()
@@ -1034,12 +1311,56 @@ function createStore() {
           continue
         }
         const key = normalizeCustomerKey(name)
-        if (seen.has(key)) {
-          outcome.skipped.push({ line: candidate?.line ?? 0, name, reason: 'duplicate' })
+        const existing = index.get(key)
+        if (existing !== undefined) {
+          const patch = { updatedAt: at }
+          if (Number.isFinite(candidate.scoreSeed)) {
+            patch.scores = {}
+            for (const dim of DIMS) patch.scores[dim] = candidate.scoreSeed
+          }
+          const draftContacts = Array.isArray(draft?.contacts) ? draft.contacts.map(normalizeContact) : []
+          const incoming = draftContacts.find(contact => contact.isPrimary) ?? draftContacts[0] ?? null
+          if (incoming !== null && (incoming.name !== '' || incoming.phone !== '')) {
+            const contacts = Array.isArray(existing.contacts) ? existing.contacts.slice() : []
+            let primaryIndex = contacts.findIndex(contact => contact.isPrimary === true)
+            if (primaryIndex < 0) primaryIndex = contacts.length > 0 ? 0 : -1
+            if (primaryIndex >= 0) {
+              const target = contacts[primaryIndex]
+              contacts[primaryIndex] = {
+                ...target,
+                name: incoming.name !== '' ? incoming.name : target.name,
+                phone: incoming.phone !== '' ? incoming.phone : target.phone,
+                note: target.note === '' ? incoming.note : target.note,
+                isPrimary: true,
+              }
+            } else {
+              contacts.push({ ...incoming, isPrimary: true })
+            }
+            patch.contacts = ensurePrimaryContacts(contacts)
+            const primary = patch.contacts.find(contact => contact.isPrimary) ?? patch.contacts[0] ?? null
+            patch.contactName = primary === null ? '' : primary.name
+            patch.contactTitle = primary === null ? '' : primary.title
+            patch.contactPhone = primary === null ? '' : primary.phone
+          }
+          if (typeof candidate.noteBlock === 'string' && candidate.noteBlock.trim() !== '') {
+            patch.note = mergeImportNote(existing.note, candidate.noteBlock)
+          }
+          const nextCustomer = { ...existing, ...patch }
+          const position = customers.findIndex(customer => customer.id === existing.id)
+          if (position >= 0) customers[position] = nextCustomer
+          index.set(key, nextCustomer)
+          outcome.updated += 1
+          events.push({
+            id: uid('e'),
+            customerId: existing.id,
+            at,
+            kind: 'customer',
+            title: '导入更新（线索池）',
+            detail: Number.isFinite(candidate.scoreSeed) ? '评分初值 ' + candidate.scoreSeed + ' 分' : '仅更新线索字段与联系人',
+          })
           continue
         }
-        seen.add(key)
-        created.push(normalizeCustomer({
+        const created = normalizeCustomer({
           ...blankCustomer(),
           ...draft,
           name,
@@ -1049,23 +1370,27 @@ function createStore() {
           stage: 'lead',
           stageSince: at,
           lastContactAt: '',
-        }))
-      }
-      if (created.length === 0) return db
-      const next = { ...db, customers: db.customers.concat(created) }
-      let events = next.events
-      for (const record of created) {
-        events = events.concat([{
+        })
+        customers.push(created)
+        index.set(key, created)
+        outcome.added += 1
+        events.push({
           id: uid('e'),
-          customerId: record.id,
+          customerId: created.id,
           at,
           kind: 'created',
-          title: '新建客户：' + record.name + '（批量导入）',
+          title: '新建客户：' + created.name + '（批量导入）',
           detail: '来自线索池 CSV 导入',
-        }])
+        })
       }
-      outcome.added = created.length
-      return { ...next, events: events.length > 6000 ? events.slice(events.length - 6000) : events }
+      if (outcome.added === 0 && outcome.updated === 0) return db
+      let nextEvents = db.events
+      for (const event of events) nextEvents = nextEvents.concat([event])
+      return {
+        ...db,
+        customers,
+        events: nextEvents.length > 6000 ? nextEvents.slice(nextEvents.length - 6000) : nextEvents,
+      }
     })
     return outcome
   }
@@ -1106,6 +1431,8 @@ function createStore() {
     removeMonthly,
     saveChange,
     removeChange,
+    saveContact,
+    removeContact,
     saveParams,
     resetParams,
     importCustomers,
@@ -1148,7 +1475,7 @@ function parseBackupText(text) {
   if (raw === null || typeof raw !== 'object' || raw.format !== BACKUP_FORMAT) {
     return { ok: false, reason: 'format' }
   }
-  if (raw.version !== SCHEMA_VERSION) return { ok: false, reason: 'version' }
+  if (raw.version !== 1 && raw.version !== SCHEMA_VERSION) return { ok: false, reason: 'version' }
   if (!Array.isArray(raw.customers)) return { ok: false, reason: 'customers' }
   const arrayOf = (value) => (Array.isArray(value) ? value.filter(item => item !== null && typeof item === 'object') : [])
   return {
@@ -1192,17 +1519,32 @@ const STAGE_PLAYBOOK = {
 function scoreOf(customer, params) {
   const weights = params.weights ?? DEFAULT_WEIGHTS
   const scores = customer.scores ?? {}
+  const relation = relationOf(customer)
   let weighted = 0
   let total = 0
   const parts = DIMS.map((dim) => {
     const weight = Math.max(0, asNum(weights[dim]))
-    const value = clamp(asNum(scores[dim]), 0, 100)
+    const value = dim === 'relation' ? relation.value : clamp(asNum(scores[dim]), 0, 100)
     weighted += value * weight
     total += weight
     return { dim, value, weight }
   })
   const score = total > 0 ? Math.round(weighted / total) : 0
-  return { score, level: score >= 75 ? 'A' : score >= 55 ? 'B' : 'C', parts }
+  return { score, level: score >= 75 ? 'A' : score >= 55 ? 'B' : 'C', parts, relation }
+}
+
+/** Stages where the customer is already working on site or in monthly service. */
+const ONGOING_STAGES = ['delivery', 'operations', 'renewal']
+
+/**
+ * Default follow-up contact for a customer: the on-site coordinator once the
+ * customer has entered delivery / cooperation, otherwise no preset.
+ */
+function defaultFollowUpContactId(customer) {
+  if (customer === null || customer === undefined) return ''
+  if (!ONGOING_STAGES.includes(customer.stage)) return ''
+  const onsite = (Array.isArray(customer.contacts) ? customer.contacts : []).find(contact => contact.role === '驻厂对接')
+  return onsite === undefined ? '' : onsite.id
 }
 
 /** Timestamp (ms) of the latest recorded activity for stall detection. */
@@ -1477,13 +1819,31 @@ const CSS_TEXT = `
 .hyc-sub { margin-top: 2px; color: var(--dsw-alias-label-secondary); font-size: 12.5px; }
 .hyc-hint { margin-top: 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; opacity: .85; }
 .hyc-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.hyc-tabs {
+.hyc-tabbar {
   display: flex;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   margin-top: 18px;
   border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+.hyc-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+.hyc-version {
+  flex: none;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 999px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .hyc-tabs::-webkit-scrollbar { display: none; }
 .hyc-tab {
@@ -1755,6 +2115,29 @@ a.hyc-btn { text-decoration: none; }
 .hyc-funnel-head .hyc-funnel-num, .hyc-funnel-head .hyc-funnel-label { color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .hyc-funnel-label { white-space: nowrap; }
 
+.hyc-score-basis { margin-top: 10px; color: var(--dsw-alias-label-secondary); font-size: 12.5px; }
+.hyc-contacts-card { margin-top: 2px; }
+.hyc-contact-list { display: flex; flex-direction: column; gap: 7px; }
+.hyc-contact {
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+.hyc-contact-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.hyc-contact-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; min-width: 0; }
+.hyc-contact-title { color: var(--dsw-alias-label-secondary); font-weight: 400; font-size: 12.5px; }
+.hyc-contact-actions { display: flex; flex-wrap: wrap; gap: 2px; }
+.hyc-contact-meta { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.hyc-contact-note { margin-top: 4px; font-size: 12px; color: var(--dsw-alias-label-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.hyc-contact-editor { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.hyc-contact-edit { border: 1px solid var(--dsw-alias-border-l1); border-radius: 9px; padding: 10px 12px 4px; }
+.hyc-contact-edit .hyc-field { margin-bottom: 6px; }
+.hyc-chip--onsite {
+  color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 7%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 22%, transparent);
+}
 .hyc-guide { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; font-size: 13px; color: var(--dsw-alias-label-secondary); line-height: 1.6; }
 .hyc-guide li::marker { color: var(--dsw-alias-brand-primary); }
 .hyc-import-result {
@@ -2065,6 +2448,53 @@ function stageOptions(tr) {
   return STAGES.map(stage => ({ value: stage.id, label: tr('stage.' + stage.id) }))
 }
 
+function contactRoleLabel(contact, tr) {
+  return tr(CONTACT_ROLE_KEYS[contact.role] ?? 'contactRole.other')
+}
+
+function contactDisplayName(contact, tr) {
+  if (contact === null || contact === undefined) return ''
+  return contact.name || contact.phone || contact.title || tr('contact.unnamed')
+}
+
+/** One-line contact summary for a ledger row. */
+function contactSummary(customer, tr) {
+  const contacts = Array.isArray(customer.contacts) ? customer.contacts : []
+  if (contacts.length === 0) return ''
+  if (contacts.length === 1) {
+    const contact = contacts[0]
+    return tr('ledger.row.contactOne', {
+      name: contactDisplayName(contact, tr),
+      title: contact.title === '' ? '' : '（' + contact.title + '）',
+    })
+  }
+  return tr('ledger.row.contactMany', { n: contacts.length })
+}
+
+/** Role chip; the on-site coordinator uses its own pale tag. */
+function contactRoleChip(contact, tr) {
+  const label = contactRoleLabel(contact, tr)
+  if (contact.role === '驻厂对接') return h('span', { className: 'hyc-chip hyc-chip--onsite' }, label)
+  const tone = contact.role === '决策人' ? 'success' : contact.role === '关键影响人' ? 'brand' : 'idle'
+  return h(Chip, { tone }, label)
+}
+
+/** Evidence line under the score: auto relation, manual override or fallback. */
+function relationBasisText(score, customer, tr) {
+  const relation = score.relation
+  if (relation === undefined) return ''
+  if (relation.reason === 'auto' && relation.contact !== null) {
+    return tr('detail.relation.basis', {
+      value: relation.value,
+      name: contactDisplayName(relation.contact, tr),
+      role: contactRoleLabel(relation.contact, tr),
+      level: relation.contact.level,
+    })
+  }
+  if (relation.reason === 'noContacts') return tr('detail.relation.none', { value: relation.value })
+  return tr('detail.relation.manual', { value: relation.value })
+}
+
 function alertText(alert, tr) {
   if (alert.kind === 'payment') return tr('alert.payment.detail', { amount: yuan(alert.amount), days: alert.days, term: alert.term })
   if (alert.kind === 'delivery') return tr('alert.delivery.detail', { required: alert.required, arrived: alert.arrived, rate: fmtPct(alert.rate) })
@@ -2110,6 +2540,7 @@ function CustomerRow(props) {
       h(Chip, { tone: STAGE_BY_ID[customer.stage]?.tone ?? 'idle' }, tr('stage.' + customer.stage)),
       h('span', null, customer.city + (customer.district === '' ? '' : ' · ' + customer.district)),
       h('span', null, tr('ledger.row.headcount', { n: customer.needHeadcount })),
+      contactSummary(customer, tr) === '' ? null : h('span', { className: 'hyc-nowrap' }, contactSummary(customer, tr)),
       h('span', { className: 'hyc-nowrap' }, alerts.length === 0 ? tr('ledger.row.noWarnings') : tr('ledger.row.warnings', { n: alerts.length })))),
   h('span', { className: 'hyc-row-side' },
     h(ScoreBadge, { score: score.score, level: score.level }),
@@ -2223,6 +2654,7 @@ function LedgerTab(props) {
           onOpenForm: props.onOpenForm,
           onDelete: props.onDelete,
           onQuickPaid: props.onQuickPaid,
+          onMakePrimary: props.onMakePrimary,
         })))
 }
 
@@ -2260,7 +2692,10 @@ function CustomerDetail(props) {
         onClick: () => setTab(id),
       }, tr('detail.tabs.' + id)))),
     tab === 'overview'
-      ? h(OverviewPanel, { customer, score, alerts, db, params, tr, now, plays, onOpenForm: props.onOpenForm })
+      ? h(OverviewPanel, {
+        customer, score, alerts, db, params, tr, now, plays,
+        onOpenForm: props.onOpenForm, onDelete: props.onDelete, onMakePrimary: props.onMakePrimary,
+      })
       : null,
     tab === 'followups' ? h(FollowUpsPanel, { customer, db, tr, onOpenForm: props.onOpenForm, onDelete: props.onDelete }) : null,
     tab === 'delivery' ? h(DeliveryPanel, { customer, db, tr, onOpenForm: props.onOpenForm, onDelete: props.onDelete }) : null,
@@ -2287,7 +2722,8 @@ function OverviewPanel(props) {
             key: part.dim,
             label: tr('dim.' + part.dim),
             value: part.value,
-          }))))),
+          })))),
+      h('div', { className: 'hyc-score-basis' }, relationBasisText(score, customer, tr))),
     h('hr', { className: 'hyc-divider' }),
     h('div', { className: 'hyc-kv' },
       h(KV, { label: tr('fields.city') }, customer.city),
@@ -2296,13 +2732,17 @@ function OverviewPanel(props) {
       h(KV, { label: tr('fields.scale') }, customer.scale > 0 ? String(customer.scale) : '—'),
       h(KV, { label: tr('fields.source') }, customer.source),
       h(KV, { label: tr('fields.lines') }, lines.length === 0 ? '—' : lines.join('、')),
-      h(KV, { label: tr('fields.contactName') }, customer.contactName === '' ? '—' : customer.contactName + (customer.contactTitle === '' ? '' : ' · ' + customer.contactTitle)),
-      h(KV, { label: tr('fields.contactPhone') }, customer.contactPhone === '' ? '—' : customer.contactPhone),
+      h(KV, { label: tr('detail.contacts.title') }, (customer.contacts ?? []).length === 0 ? '—' : tr('detail.contacts.count', { n: customer.contacts.length })),
       h(KV, { label: tr('fields.needHeadcount') }, customer.needHeadcount + ' ' + tr('common.people')),
       h(KV, { label: tr('fields.expectedFee') }, customer.expectedFee > 0 ? yuan(customer.expectedFee) : '—'),
       h(KV, { label: tr('fields.competitor'), full: true }, customer.competitor === '' ? '—' : customer.competitor),
       h(KV, { label: tr('fields.nextAction'), full: true }, customer.nextAction === '' ? '—' : customer.nextAction),
       customer.note === '' ? null : h(KV, { label: tr('fields.note'), full: true }, customer.note)),
+    h('hr', { className: 'hyc-divider' }),
+    h(ContactsCard, {
+      customer, tr,
+      onOpenForm, onDelete: props.onDelete, onMakePrimary: props.onMakePrimary,
+    }),
     h('hr', { className: 'hyc-divider' }),
     h('div', { className: 'hyc-card-head' },
       h('h3', { className: 'hyc-card-title' }, tr('detail.alerts.title')),
@@ -2442,11 +2882,187 @@ function TimelinePanel(props) {
 
 /* --------------------------------------------------------------- forms */
 
+function ContactsCard(props) {
+  const { customer, tr } = props
+  const contacts = Array.isArray(customer.contacts) ? customer.contacts : []
+  return h('div', { className: 'hyc-contacts-card' },
+    h('div', { className: 'hyc-card-head' },
+      h('h3', { className: 'hyc-card-title' },
+        tr('detail.contacts.title'),
+        contacts.length === 0 ? null : ' · ' + tr('detail.contacts.count', { n: contacts.length })),
+      h(Btn, {
+        size: 'sm',
+        onClick: () => props.onOpenForm({ kind: 'contact', customerId: customer.id }),
+      }, tr('detail.contacts.add'))),
+    contacts.length === 0
+      ? h(EmptyState, { inline: true, text: tr('detail.contacts.empty') })
+      : h('div', { className: 'hyc-contact-list' }, contacts.map(contact => h(ContactListItem, {
+        key: contact.id,
+        contact,
+        customer,
+        tr,
+        onOpenForm: props.onOpenForm,
+        onDelete: props.onDelete,
+        onMakePrimary: props.onMakePrimary,
+      }))))
+}
+
+function ContactListItem(props) {
+  const { contact, customer, tr } = props
+  return h('div', { className: 'hyc-contact' },
+    h('div', { className: 'hyc-contact-head' },
+      h('span', { className: 'hyc-contact-name' },
+        contactDisplayName(contact, tr),
+        contact.title === '' ? null : h('span', { className: 'hyc-contact-title' }, contact.title),
+        contact.isPrimary ? h(Chip, { tone: 'brand' }, tr('detail.contacts.primary')) : null),
+      h('div', { className: 'hyc-contact-actions' },
+        contact.isPrimary ? null : h(Btn, {
+          size: 'sm',
+          variant: 'ghost',
+          onClick: () => props.onMakePrimary(customer.id, contact),
+        }, tr('detail.contacts.makePrimary')),
+        h(Btn, {
+          size: 'sm',
+          variant: 'ghost',
+          onClick: () => props.onOpenForm({ kind: 'contact', customerId: customer.id, contactId: contact.id }),
+        }, tr('common.edit')),
+        h(Btn, {
+          size: 'sm',
+          variant: 'ghost',
+          onClick: () => props.onDelete({ kind: 'contact', customerId: customer.id, contactId: contact.id }),
+        }, tr('common.delete')))),
+    h('div', { className: 'hyc-contact-meta' },
+      contactRoleChip(contact, tr),
+      h('span', null, tr('contact.levelValue', { level: contact.level })),
+      contact.phone === '' ? null : h('span', null, contact.phone),
+      contact.wechat === '' ? null : h('span', null, '微信 ' + contact.wechat)),
+    contact.note === '' ? null : h('div', { className: 'hyc-contact-note' }, contact.note))
+}
+
+function ContactForm(props) {
+  const { tr, customer } = props
+  const initial = props.contact
+  const [draft, setDraft] = useState(() => (initial === undefined
+    ? {
+      id: '',
+      name: '',
+      title: '',
+      role: '其他',
+      phone: '',
+      wechat: '',
+      level: 3,
+      isPrimary: (Array.isArray(customer.contacts) ? customer.contacts : []).length === 0,
+      note: '',
+    }
+    : { ...initial }))
+  const [error, setError] = useState('')
+  const update = patch => setDraft(current => ({ ...current, ...patch }))
+  const levelOptions = [1, 2, 3, 4, 5].map(level => ({ value: String(level), label: tr('contact.levelValue', { level }) }))
+  const submit = () => {
+    if (String(draft.name).trim() === '' && String(draft.phone).trim() === '') {
+      setError(tr('contact.nameRequired'))
+      return
+    }
+    props.onSubmit({ ...draft })
+  }
+  return h(Modal, {
+    open: true,
+    title: initial === undefined ? tr('contact.createTitle') : tr('contact.editTitle'),
+    closeLabel: tr('common.close'),
+    onClose: props.onClose,
+    footer: [
+      h(Btn, { key: 'cancel', variant: 'ghost', onClick: props.onClose }, tr('common.cancel')),
+      h(Btn, { key: 'save', variant: 'primary', onClick: submit }, tr('common.save')),
+    ],
+  },
+  h('div', { className: 'hyc-form-grid' },
+    h(Field, { label: tr('fields.contactName') },
+      h(TextInput, { value: draft.name, onChange: value => update({ name: value }) })),
+    h(Field, { label: tr('fields.contactTitle') },
+      h(TextInput, { value: draft.title, placeholder: 'HRD / 生产总监 / 厂务', onChange: value => update({ title: value }) })),
+    h(Field, { label: tr('contact.role') },
+      h(Select, {
+        value: draft.role,
+        options: CONTACT_ROLES.map(role => ({ value: role, label: tr(CONTACT_ROLE_KEYS[role]) })),
+        onChange: value => update({ role: value }),
+      })),
+    h(Field, { label: tr('contact.level') },
+      h(Select, {
+        value: String(draft.level),
+        options: levelOptions,
+        onChange: value => update({ level: asNum(value) }),
+      })),
+    h(Field, { label: tr('fields.contactPhone') },
+      h(TextInput, { value: draft.phone, onChange: value => update({ phone: value }) })),
+    h(Field, { label: tr('fields.contactWechat') },
+      h(TextInput, { value: draft.wechat, onChange: value => update({ wechat: value }) }))),
+  h(Field, { label: tr('contact.note') },
+    h(TextArea, { value: draft.note, rows: 2, onChange: value => update({ note: value }) })),
+  h(CheckLine, { label: tr('contact.isPrimary'), checked: draft.isPrimary === true, onChange: value => update({ isPrimary: value }) }),
+  error === '' ? null : h('p', { className: 'hyc-error' }, error))
+}
+
+function ContactsEditor(props) {
+  const { contacts, tr } = props
+  const change = next => props.onChange(next)
+  const updateAt = (index, patch) => change(contacts.map((contact, position) => (
+    position === index ? { ...contact, ...patch } : contact
+  )))
+  const setPrimary = index => change(contacts.map((contact, position) => ({ ...contact, isPrimary: position === index })))
+  const removeAt = index => change(contacts.filter((contact, position) => position !== index))
+  const add = () => change(contacts.concat([{
+    id: uid('ct'), name: '', title: '', role: '其他', phone: '', wechat: '',
+    level: 3, isPrimary: contacts.length === 0, note: '',
+  }]))
+  const levelOptions = [1, 2, 3, 4, 5].map(level => ({ value: String(level), label: tr('contact.levelValue', { level }) }))
+  return h('div', { className: 'hyc-contact-editor' },
+    contacts.length === 0 ? h('p', { className: 'hyc-field-hint' }, tr('customer.contactsEmpty')) : null,
+    contacts.map((contact, index) => h('div', { key: contact.id, className: 'hyc-contact-edit' },
+      h('div', { className: 'hyc-form-grid' },
+        h(Field, { label: tr('fields.contactName') },
+          h(TextInput, { value: contact.name, onChange: value => updateAt(index, { name: value }) })),
+        h(Field, { label: tr('fields.contactTitle') },
+          h(TextInput, { value: contact.title, onChange: value => updateAt(index, { title: value }) })),
+        h(Field, { label: tr('contact.role') },
+          h(Select, {
+            value: contact.role,
+            options: CONTACT_ROLES.map(role => ({ value: role, label: tr(CONTACT_ROLE_KEYS[role]) })),
+            onChange: value => updateAt(index, { role: value }),
+          })),
+        h(Field, { label: tr('contact.level') },
+          h(Select, {
+            value: String(contact.level),
+            options: levelOptions,
+            onChange: value => updateAt(index, { level: asNum(value) }),
+          })),
+        h(Field, { label: tr('fields.contactPhone') },
+          h(TextInput, { value: contact.phone, onChange: value => updateAt(index, { phone: value }) })),
+        h(Field, { label: tr('fields.contactWechat') },
+          h(TextInput, { value: contact.wechat, onChange: value => updateAt(index, { wechat: value }) }))),
+      h('div', { className: 'hyc-rowline' },
+        h(CheckLine, {
+          label: tr('contact.isPrimary'),
+          checked: contact.isPrimary === true,
+          onChange: checked => { if (checked) setPrimary(index) },
+        }),
+        h('div', { className: 'hyc-toolbar-spacer' }),
+        h(Btn, { size: 'sm', variant: 'ghost', onClick: () => removeAt(index) }, tr('common.delete'))),
+      h(Field, { label: tr('contact.note') },
+        h(TextInput, { value: contact.note, onChange: value => updateAt(index, { note: value }) })))),
+    h(Btn, { size: 'sm', onClick: add }, tr('customer.addContact')))
+}
+
 function CustomerForm(props) {
   const { tr, params } = props
   const [draft, setDraft] = useState(() => {
     if (props.customer === undefined) return blankCustomer()
-    return { ...blankCustomer(), ...props.customer, scores: { ...props.customer.scores } }
+    return {
+      ...blankCustomer(),
+      ...props.customer,
+      scores: { ...props.customer.scores },
+      contacts: (Array.isArray(props.customer.contacts) ? props.customer.contacts : []).map(contact => ({ ...contact })),
+      relationMode: props.customer.relationMode === 'manual' ? 'manual' : 'auto',
+    }
   })
   const [error, setError] = useState('')
   const update = (patch) => setDraft(current => ({ ...current, ...patch }))
@@ -2496,13 +3112,11 @@ function CustomerForm(props) {
         h(Select, { value: draft.stage, options: stageOptions(tr), onChange: value => update({ stage: value }) }))
       : null),
   h('div', { className: 'hyc-form-section' }, tr('customer.sectionContact')),
-  h('div', { className: 'hyc-form-grid' },
-    h(Field, { label: tr('fields.contactName') },
-      h(TextInput, { value: draft.contactName, onChange: value => update({ contactName: value }) })),
-    h(Field, { label: tr('fields.contactTitle') },
-      h(TextInput, { value: draft.contactTitle, placeholder: 'HR 经理 / 生产总监', onChange: value => update({ contactTitle: value }) })),
-    h(Field, { label: tr('fields.contactPhone'), className: 'hyc-span-2' },
-      h(TextInput, { value: draft.contactPhone, onChange: value => update({ contactPhone: value }) }))),
+  h(ContactsEditor, {
+    tr,
+    contacts: draft.contacts ?? [],
+    onChange: contacts => update({ contacts }),
+  }),
   h('div', { className: 'hyc-form-section' }, tr('customer.sectionBusiness')),
   h(Field, { label: tr('fields.lines'), required: true },
     h('div', null, params.productLines.map(line => h('label', { key: line.id, className: 'hyc-checkline' },
@@ -2519,14 +3133,47 @@ function CustomerForm(props) {
       h(NumberInput, { value: draft.expectedFee, onChange: value => update({ expectedFee: value }) }))),
   h('div', { className: 'hyc-form-section' }, tr('detail.score.breakdown')),
   h('p', { className: 'hyc-field-hint', style: { marginTop: -4 } }, tr('customer.scoresHint')),
-  h('div', { className: 'hyc-form-grid' },
-    DIMS.map(dim => h(Field, { key: dim, label: tr('dim.' + dim) },
-      h(NumberInput, {
-        value: draft.scores[dim],
-        min: 0,
-        step: 1,
-        onChange: value => updateScore(dim, value),
-      })))),
+  (() => {
+    const autoRelation = relationOf({ ...draft, relationMode: 'auto' })
+    return h('div', { className: 'hyc-form-grid' },
+      DIMS.map((dim) => {
+        if (dim !== 'relation') {
+          return h(Field, { key: dim, label: tr('dim.' + dim) },
+            h(NumberInput, {
+              value: draft.scores[dim],
+              min: 0,
+              step: 1,
+              onChange: value => updateScore(dim, value),
+            }))
+        }
+        return h('div', { key: dim, className: 'hyc-field' },
+          h('span', { className: 'hyc-field-label' }, tr('dim.relation')),
+          h('p', { className: 'hyc-field-hint', style: { margin: '0 0 4px' } },
+            tr('customer.relationAutoValue', { value: autoRelation.value }) + ' · ' + tr('customer.relationAutoHint')),
+          h(CheckLine, {
+            label: tr('customer.relationManual'),
+            checked: draft.relationMode === 'manual',
+            onChange: (checked) => {
+              setDraft(current => ({
+                ...current,
+                relationMode: checked ? 'manual' : 'auto',
+                scores: {
+                  ...current.scores,
+                  relation: checked ? autoRelation.value : current.scores.relation,
+                },
+              }))
+            },
+          }),
+          draft.relationMode === 'manual'
+            ? h(NumberInput, {
+              value: draft.scores.relation,
+              min: 0,
+              step: 1,
+              onChange: value => updateScore('relation', value),
+            })
+            : null)
+      }))
+  })(),
   h(Field, { label: tr('fields.competitor') },
     h(TextArea, { value: draft.competitor, rows: 2, onChange: value => update({ competitor: value }) })),
   h(Field, { label: tr('fields.nextAction') },
@@ -2540,11 +3187,30 @@ function FollowUpForm(props) {
   const { tr } = props
   const initial = props.record
   const [customerId, setCustomerId] = useState(props.customerId ?? '')
-  const [draft, setDraft] = useState(() => (initial === undefined
-    ? { at: nowISO(), channel: '电话', contact: '', content: '', outcome: '', nextStep: '' }
-    : { ...initial }))
+  const [draft, setDraft] = useState(() => {
+    if (initial !== undefined) return { ...initial, contactId: initial.contactId ?? '' }
+    const customer = (props.customers ?? []).find(candidate => candidate.id === (props.customerId ?? ''))
+    return {
+      at: nowISO(), channel: '电话', contactId: defaultFollowUpContactId(customer), contact: '',
+      content: '', outcome: '', nextStep: '',
+    }
+  })
   const [error, setError] = useState('')
   const update = patch => setDraft(current => ({ ...current, ...patch }))
+  const selectedCustomer = (props.customers ?? []).find(candidate => candidate.id === customerId) ?? null
+  const contacts = Array.isArray(selectedCustomer?.contacts) ? selectedCustomer.contacts : []
+  const chooseCustomer = (nextId) => {
+    setCustomerId(nextId)
+    const customer = (props.customers ?? []).find(candidate => candidate.id === nextId)
+    setDraft(current => ({ ...current, contactId: defaultFollowUpContactId(customer), contact: '' }))
+  }
+  const chooseContact = (contactId) => {
+    const contact = contacts.find(candidate => candidate.id === contactId)
+    update({
+      contactId,
+      contact: contact === undefined ? (initial?.contact ?? '') : contactDisplayName(contact, tr),
+    })
+  }
   const submit = () => {
     if (customerId === '') { setError(tr('customer.selectRequired')); return }
     if (String(draft.content).trim() === '') { setError(tr('followup.contentRequired')); return }
@@ -2570,7 +3236,7 @@ function FollowUpForm(props) {
       h(Select, {
         value: customerId,
         options: [{ value: '', label: '—' }].concat((props.customers ?? []).map(candidate => ({ value: candidate.id, label: candidate.name }))),
-        onChange: setCustomerId,
+        onChange: chooseCustomer,
       }))
     : null,
   h('div', { className: 'hyc-form-grid' },
@@ -2578,8 +3244,18 @@ function FollowUpForm(props) {
       h(TextInput, { type: 'datetime-local', value: toLocalInput(draft.at), onChange: value => update({ at: value }) })),
     h(Field, { label: tr('followup.channel') },
       h(Select, { value: draft.channel, options: CHANNELS.map(channel => ({ value: channel, label: channel })), onChange: value => update({ channel: value }) })),
-    h(Field, { label: tr('followup.contact'), className: 'hyc-span-2' },
-      h(TextInput, { value: draft.contact, placeholder: '对接人与职务', onChange: value => update({ contact: value }) }))),
+    h(Field, { label: tr('followup.contactSelect'), className: 'hyc-span-2' },
+      h(Select, {
+        value: draft.contactId ?? '',
+        options: [{ value: '', label: tr('followup.noContact') }].concat(contacts.map(contact => ({
+          value: contact.id,
+          label: contactDisplayName(contact, tr) + (contact.title === '' ? '' : '（' + contact.title + '）'),
+        }))),
+        onChange: chooseContact,
+      }),
+      initial !== undefined && (initial.contactId ?? '') === '' && initial.contact !== ''
+        ? h('span', { className: 'hyc-field-hint' }, tr('followup.legacyContact', { name: initial.contact }))
+        : null)),
   h(Field, { label: tr('followup.content'), required: true },
     h(TextArea, { value: draft.content, rows: 4, onChange: value => update({ content: value }) })),
   h(Field, { label: tr('followup.outcome') },
@@ -2689,7 +3365,7 @@ function MonthlyForm(props) {
       h(Select, {
         value: customerId,
         options: [{ value: '', label: '—' }].concat((props.customers ?? []).map(candidate => ({ value: candidate.id, label: candidate.name }))),
-        onChange: setCustomerId,
+        onChange: chooseCustomer,
       }))
     : null,
   h('div', { className: 'hyc-form-grid' },
@@ -2898,9 +3574,41 @@ function parseScale(value) {
 }
 
 /**
- * Map one lead-pool row to a new-customer draft. Existing customer fields keep
- * the pool data that has a home (industry, scale, contact, next action); the
- * remaining lead-pool columns go into the note.
+ * Read the lead-pool suggested grade. `A级` / `a` / `A-优先` all map to A.
+ * @returns `{ grade, score }` or null when the cell has no A/B/C grade.
+ */
+function parseLeadGrade(value) {
+  const match = /^([ABC])/i.exec(String(value ?? '').trim())
+  if (match === null) return null
+  const grade = match[1].toUpperCase()
+  return { grade, score: LEAD_GRADE_SCORES[grade] }
+}
+
+/**
+ * Build the delimited lead-pool note block, including the heat-score hint.
+ * @returns the block, or `''` when the row carries no lead-pool detail so an
+ * upsert never erases the note a previous import or the operator wrote.
+ */
+function buildLeadPoolNote(values, grade) {
+  const value = name => String(values[name] ?? '').trim()
+  const city = value('城市')
+  const cityBase = city.endsWith('市') ? city.slice(0, -1) : city
+  const body = []
+  if (city !== '' && !CITIES.includes(cityBase)) body.push('城市：' + city)
+  for (const [header, label] of IMPORT_NOTE_FIELDS) {
+    const cell = value(header)
+    if (cell !== '') body.push(label + '：' + cell)
+  }
+  if (grade !== null) body.push('评分=热度初值 ' + grade + '，待按实际核实维度')
+  if (body.length === 0) return ''
+  return IMPORT_NOTE_START + '\n' + body.join('\n') + '\n' + IMPORT_NOTE_END
+}
+
+/**
+ * Map one lead-pool row to a new-customer draft. A valid suggested grade seeds
+ * all six dimensions with the same heat value, so the weighted total equals
+ * that grade until the operator edits a dimension. Lead-pool columns that have
+ * no dedicated field go into the delimited note block.
  */
 function draftFromLeadPool(values) {
   const draft = blankCustomer()
@@ -2911,20 +3619,45 @@ function draftFromLeadPool(values) {
   draft.city = CITIES.includes(cityBase) ? cityBase : '其他'
   draft.industry = value('行业')
   draft.scale = parseScale(value('规模'))
-  draft.contactName = value('联系人')
-  draft.contactPhone = value('电话')
+  const contactName = value('联系人')
+  const contactPhone = value('电话')
+  if (contactName !== '' || contactPhone !== '') {
+    draft.contacts = [{
+      id: uid('ct'),
+      name: contactName,
+      title: '',
+      role: '其他',
+      phone: contactPhone,
+      wechat: '',
+      level: 3,
+      isPrimary: true,
+      note: '来自线索池',
+    }]
+    draft.contactName = contactName
+    draft.contactPhone = contactPhone
+  }
   const site = value('来源站点')
   draft.source = site === '' ? '其他' : '线上咨询'
   draft.nextAction = value('建议动作')
   draft.stage = 'lead'
-  const noteLines = ['[线索池导入]']
-  if (city !== '' && city !== draft.city) noteLines.push('城市：' + city)
-  for (const [header, label] of IMPORT_NOTE_FIELDS) {
-    const cell = value(header)
-    if (cell !== '') noteLines.push(label + '：' + cell)
+  const grade = parseLeadGrade(values['建议等级'])
+  if (grade !== null) {
+    for (const dim of DIMS) draft.scores[dim] = grade.score
   }
-  draft.note = noteLines.join('\n')
+  draft.note = buildLeadPoolNote(values, grade === null ? null : grade.grade)
   return draft
+}
+
+/** One importer candidate: the draft, the score seed and the fresh note block. */
+function importCandidateOf(row) {
+  const draft = draftFromLeadPool(row.values)
+  const grade = parseLeadGrade(row.values['建议等级'])
+  return {
+    line: row.line,
+    draft,
+    scoreSeed: grade === null ? null : grade.score,
+    noteBlock: draft.note,
+  }
 }
 
 /**
@@ -2989,7 +3722,7 @@ function ImportDialog(props) {
     if (text.trim() === '') { setError(tr('import.empty')); return }
     if (parsed.error === 'nameHeader') { setError(tr('import.noNameHeader')); return }
     if (parsed.rows.length === 0) { setError(tr('import.empty')); return }
-    const outcome = props.onImport(parsed.rows.map(row => ({ line: row.line, draft: draftFromLeadPool(row.values) })))
+    const outcome = props.onImport(parsed.rows.map(importCandidateOf))
     setResult(outcome)
     setError('')
   }
@@ -3037,7 +3770,7 @@ function ImportDialog(props) {
   result === null
     ? null
     : h('div', { className: 'hyc-import-result' },
-      h('div', { className: 'hyc-import-count' }, tr('import.result', { added: result.added, skipped: result.skipped.length })),
+      h('div', { className: 'hyc-import-count' }, tr('import.result', { added: result.added, updated: result.updated, skipped: result.skipped.length })),
       result.added > 0 ? h('div', { className: 'hyc-field-hint' }, tr('import.done')) : null,
       skipped.length === 0
         ? null
@@ -3572,6 +4305,7 @@ function App(props) {
       onOpenForm: openForm,
       onDelete: (spec) => setConfirm(spec),
       onQuickPaid: (record) => store.saveMonthly({ ...record, paidAmount: revenueOf(record) }),
+      onMakePrimary: (customerId, contact) => store.saveContact(customerId, { ...contact, isPrimary: true }),
     })
   })()
 
@@ -3589,8 +4323,9 @@ function App(props) {
             onClick: () => openForm({ kind: 'followup', customerId: customer === null ? '' : customer.id, pickCustomer: customer === null }),
           }, tr('detail.addFollowUp')),
           h(Btn, { variant: 'primary', onClick: () => openForm({ kind: 'customer' }) }, tr('ledger.new')))),
-      h('div', { className: 'hyc-tabs', role: 'tablist' },
-        PAGE_TABS.map(entry => h('button', {
+      h('div', { className: 'hyc-tabbar' },
+        h('div', { className: 'hyc-tabs', role: 'tablist' },
+          PAGE_TABS.map(entry => h('button', {
           key: entry.id,
           type: 'button',
           role: 'tab',
@@ -3598,9 +4333,14 @@ function App(props) {
           id: 'hyc-tab-' + entry.id,
           'aria-selected': tab === entry.id ? 'true' : 'false',
           onClick: () => setTab(entry.id),
-        }, tr(entry.key), entry.id === 'alerts' && alerts.length > 0
-          ? h('span', { style: { marginLeft: 6 } }, h(Chip, { tone: 'error' }, alerts.length))
-          : null)))),
+          }, tr(entry.key), entry.id === 'alerts' && alerts.length > 0
+            ? h('span', { style: { marginLeft: 6 } }, h(Chip, { tone: 'error' }, alerts.length))
+            : null)))),
+        h('span', {
+          className: 'hyc-version',
+          title: tr('panel.versionTitle', { version: 'v' + APP_VERSION }),
+          'aria-label': tr('panel.versionTitle', { version: 'v' + APP_VERSION }),
+        }, 'v' + APP_VERSION)),
     h('div', { className: 'hyc-scroll' },
       h('div', { className: 'hyc-content' },
         store.storageOk() === false ? h('p', { className: 'hyc-warnbanner' }, tr('common.storageError')) : null,
@@ -3628,6 +4368,7 @@ function App(props) {
         else if (confirm.kind === 'delivery') store.removeDelivery(confirm.recordId)
         else if (confirm.kind === 'monthly') store.removeMonthly(confirm.recordId)
         else if (confirm.kind === 'change') store.removeChange(confirm.recordId)
+        else if (confirm.kind === 'contact') store.removeContact(confirm.customerId, confirm.contactId)
         setConfirm(null)
       },
     }))
@@ -3635,7 +4376,7 @@ function App(props) {
 
 function deleteMessage(spec, db, tr) {
   const labels = {
-    followup: '跟进记录', delivery: '交付记录', monthly: '月度经营记录', change: '异动记录',
+    followup: '跟进记录', delivery: '交付记录', monthly: '月度经营记录', change: '异动记录', contact: '联系人',
   }
   let name = ''
   if (spec.kind === 'followup') {
@@ -3650,6 +4391,10 @@ function deleteMessage(spec, db, tr) {
   } else if (spec.kind === 'change') {
     const record = db.changes.find(candidate => candidate.id === spec.recordId)
     if (record !== undefined) name = record.type + ' · ' + truncate(record.description, 20)
+  } else if (spec.kind === 'contact') {
+    const customer = db.customers.find(candidate => candidate.id === spec.customerId)
+    const contact = customer === undefined ? undefined : (customer.contacts ?? []).find(candidate => candidate.id === spec.contactId)
+    if (contact !== undefined) name = contact.name || contact.phone || '联系人'
   }
   return (labels[spec.kind] ?? '记录') + (name === '' ? '' : '（' + name + '）') + '删除后不可恢复。'
 }
@@ -3747,6 +4492,23 @@ function renderModal(context) {
       onRestore: (data) => {
         store.restoreBackup(data)
         return { customers: data.customers.length, followUps: data.followUps.length, months: data.months.length }
+      },
+    })
+  }
+  if (modal.kind === 'contact') {
+    const target = db.customers.find(candidate => candidate.id === modal.customerId)
+    if (target === undefined) return null
+    const contact = modal.contactId === undefined
+      ? undefined
+      : (target.contacts ?? []).find(candidate => candidate.id === modal.contactId)
+    return h(ContactForm, {
+      tr,
+      customer: target,
+      contact,
+      onClose: closeModal,
+      onSubmit: (draft) => {
+        store.saveContact(target.id, draft)
+        closeModal()
       },
     })
   }
