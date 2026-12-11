@@ -1,6 +1,6 @@
 {
   "name": "@dsh-local/view-9a441aca-8b4d-4356-ad3f-1335f41a92e4",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "华右客户开发作战台：制造业客户全生命周期台账、0–100 优先级评分、四类预警、漏斗与月度经营测算，数据存本机。",
   "type": "module",

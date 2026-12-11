@@ -362,6 +362,50 @@ const COPY_ZH = {
   'play.change': '异动应对',
   'play.stage': '阶段动作',
   'play.next': '上次承诺的下一步',
+
+  'import.button': '批量导入',
+  'import.title': '批量导入客户',
+  'import.hint': '粘贴 CSV 文本，或选择 .csv 文件。按列名匹配、与列顺序无关；「客户名称」必填，缺名与重名的行会跳过并在结果中列出。',
+  'import.headerHint': '可用表头：建议等级, 客户名称, 城市, 在招岗位数, 岗位类别, 在招岗位, 薪资区间(元/月), 最近发布时间, 行业, 规模, 来源站点, 客户属性, 联系人, 电话, 岗位链接, 评分, 建议动作',
+  'import.file': '选择 .csv 文件',
+  'import.fileLoaded': '已读取 {name}',
+  'import.fileTooLarge': '文件超过 5 MB，请改用更小的 CSV',
+  'import.fileError': '文件读取失败，请重试或改为粘贴文本',
+  'import.text': 'CSV 文本',
+  'import.parsed': '解析到 {rows} 行数据',
+  'import.noNameHeader': '未找到「客户名称」列，请检查表头',
+  'import.empty': '请先粘贴 CSV 文本或选择 .csv 文件',
+  'import.submit': '开始导入',
+  'import.result': '成功 {added} 条、跳过 {skipped} 条',
+  'import.skippedLine': '第 {row} 行 · {name} · {reason}',
+  'import.reason.missing': '缺少客户名称',
+  'import.reason.duplicate': '客户名称重复',
+  'import.done': '导入完成，台账已更新',
+
+  'backup.button': '导出备份',
+  'backup.title': '导出备份',
+  'backup.hint': '备份包含全部客户、跟进、交付、月度经营、异动与时间线记录，用于换机迁移或恢复。',
+  'backup.summary': '{customers} 位客户 · {followUps} 条跟进 · {months} 条经营记录',
+  'backup.download': '下载 .json',
+  'backup.copyHint': '若下载被拦截，可点开下方文本全选复制保存。',
+  'backup.unavailable': '当前环境不支持文件下载，请复制下方文本保存',
+
+  'restore.button': '恢复备份',
+  'restore.title': '从备份恢复',
+  'restore.hint': '粘贴备份 JSON 或选择备份文件。恢复会整体覆盖当前台账数据，请谨慎操作。',
+  'restore.file': '选择备份文件',
+  'restore.text': '备份 JSON',
+  'restore.submit': '校验备份',
+  'restore.empty': '请先粘贴备份 JSON 或选择文件',
+  'restore.invalidJson': '备份不是有效的 JSON',
+  'restore.invalidFormat': '不是本插件的备份文件',
+  'restore.invalidVersion': '备份版本不支持',
+  'restore.invalidCustomers': '备份缺少客户数据',
+  'restore.fileTooLarge': '备份文件超过 10 MB',
+  'restore.fileError': '备份文件读取失败，请重试或改为粘贴文本',
+  'restore.counts': '{customers} 位客户 · {followUps} 条跟进 · {months} 条经营记录',
+  'restore.confirmText': '将用备份覆盖当前全部台账数据（当前 {current} 位客户），此操作不可撤销。',
+  'restore.confirm': '确认覆盖',
 }
 /* ---- 20-util.js ---- */
 /* Small pure helpers shared by the model and the views. */
@@ -613,6 +657,14 @@ function normalizeScores(raw) {
   const next = {}
   for (const dim of DIMS) next[dim] = clamp(asNum(source[dim] ?? base[dim]), 0, 100)
   return next
+}
+
+/**
+ * Dedupe key for a customer name: Unicode NFKC folds full-width into
+ * half-width, whitespace is removed everywhere, and case is ignored.
+ */
+function normalizeCustomerKey(name) {
+  return String(name ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase()
 }
 
 function normalizeCustomer(raw) {
@@ -961,6 +1013,81 @@ function createStore() {
     mutate((db) => ({ ...db, params: defaultParams() }))
   }
 
+  /**
+   * Add many customers at once. Dedupe is by `normalizeCustomerKey` against
+   * the existing ledger and within the batch; blank names and duplicates are
+   * reported per source line instead of being written.
+   * @param candidates - `{ line, draft }` pairs already mapped from CSV rows.
+   * @returns added count and the skipped rows with a reason code.
+   */
+  const importCustomers = (candidates) => {
+    const outcome = { added: 0, skipped: [] }
+    mutate((db) => {
+      const at = nowISO()
+      const seen = new Set(db.customers.map(customer => normalizeCustomerKey(customer.name)))
+      const created = []
+      for (const candidate of candidates) {
+        const draft = candidate !== null && typeof candidate === 'object' ? candidate.draft : null
+        const name = String(draft?.name ?? '').trim()
+        if (name === '') {
+          outcome.skipped.push({ line: candidate?.line ?? 0, name: '', reason: 'missing' })
+          continue
+        }
+        const key = normalizeCustomerKey(name)
+        if (seen.has(key)) {
+          outcome.skipped.push({ line: candidate?.line ?? 0, name, reason: 'duplicate' })
+          continue
+        }
+        seen.add(key)
+        created.push(normalizeCustomer({
+          ...blankCustomer(),
+          ...draft,
+          name,
+          id: uid('c'),
+          createdAt: at,
+          updatedAt: at,
+          stage: 'lead',
+          stageSince: at,
+          lastContactAt: '',
+        }))
+      }
+      if (created.length === 0) return db
+      const next = { ...db, customers: db.customers.concat(created) }
+      let events = next.events
+      for (const record of created) {
+        events = events.concat([{
+          id: uid('e'),
+          customerId: record.id,
+          at,
+          kind: 'created',
+          title: '新建客户：' + record.name + '（批量导入）',
+          detail: '来自线索池 CSV 导入',
+        }])
+      }
+      outcome.added = created.length
+      return { ...next, events: events.length > 6000 ? events.slice(events.length - 6000) : events }
+    })
+    return outcome
+  }
+
+  /**
+   * Replace the whole ledger with a validated backup payload.
+   * @param backup - normalized backup data from `parseBackupText`.
+   */
+  const restoreBackup = (backup) => {
+    mutate((db) => ({
+      ...db,
+      profile: backup.profile,
+      params: backup.params,
+      customers: backup.customers,
+      followUps: backup.followUps,
+      deliveries: backup.deliveries,
+      months: backup.months,
+      changes: backup.changes,
+      events: backup.events,
+    }))
+  }
+
   return {
     get: () => state,
     subscribe: (listener) => {
@@ -981,6 +1108,65 @@ function createStore() {
     removeChange,
     saveParams,
     resetParams,
+    importCustomers,
+    restoreBackup,
+  }
+}
+
+/** Marker written into exported backup files. */
+const BACKUP_FORMAT = 'huayou-crm-backup'
+
+/** Serializable snapshot of the whole ledger, used for migration and restore. */
+function buildBackup(db) {
+  return {
+    format: BACKUP_FORMAT,
+    version: SCHEMA_VERSION,
+    exportedAt: nowISO(),
+    profile: { ...db.profile },
+    params: cloneJSON(db.params),
+    customers: cloneJSON(db.customers),
+    followUps: cloneJSON(db.followUps),
+    deliveries: cloneJSON(db.deliveries),
+    months: cloneJSON(db.months),
+    changes: cloneJSON(db.changes),
+    events: cloneJSON(db.events),
+  }
+}
+
+/**
+ * Validate and normalize a pasted backup document.
+ * @param text - raw JSON text.
+ * @returns `{ ok: true, data }` or `{ ok: false, reason }` with a reason code.
+ */
+function parseBackupText(text) {
+  let raw = null
+  try {
+    raw = JSON.parse(String(text ?? ''))
+  } catch (error) {
+    return { ok: false, reason: 'json' }
+  }
+  if (raw === null || typeof raw !== 'object' || raw.format !== BACKUP_FORMAT) {
+    return { ok: false, reason: 'format' }
+  }
+  if (raw.version !== SCHEMA_VERSION) return { ok: false, reason: 'version' }
+  if (!Array.isArray(raw.customers)) return { ok: false, reason: 'customers' }
+  const arrayOf = (value) => (Array.isArray(value) ? value.filter(item => item !== null && typeof item === 'object') : [])
+  return {
+    ok: true,
+    data: {
+      profile: {
+        company: typeof raw.profile?.company === 'string' ? raw.profile.company : PROFILE.company,
+        business: typeof raw.profile?.business === 'string' ? raw.profile.business : PROFILE.business,
+        targetCustomers: typeof raw.profile?.targetCustomers === 'string' ? raw.profile.targetCustomers : PROFILE.targetCustomers,
+      },
+      params: normalizeParams(raw.params),
+      customers: raw.customers.map(normalizeCustomer),
+      followUps: arrayOf(raw.followUps),
+      deliveries: arrayOf(raw.deliveries),
+      months: arrayOf(raw.months),
+      changes: arrayOf(raw.changes),
+      events: arrayOf(raw.events),
+    },
   }
 }
 
@@ -1362,6 +1548,7 @@ const CSS_TEXT = `
 .hyc-btn--danger { color: var(--dsw-alias-state-error-primary); border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent); }
 .hyc-btn--sm { height: 26px; padding: 0 9px; font-size: 12.5px; border-radius: 7px; }
 .hyc-btn[disabled] { opacity: .55; cursor: default; }
+a.hyc-btn { text-decoration: none; }
 .hyc-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -1479,7 +1666,7 @@ const CSS_TEXT = `
 .hyc-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
 .hyc-kv-row { display: flex; gap: 8px; min-width: 0; font-size: 13px; }
 .hyc-kv-key { flex: none; width: 92px; color: var(--dsw-alias-label-secondary); }
-.hyc-kv-value { min-width: 0; overflow-wrap: anywhere; }
+.hyc-kv-value { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .hyc-kv-value--full { grid-column: span 2; }
 .hyc-divider { height: 1px; background: var(--dsw-alias-border-l1); margin: 12px 0; border: 0; }
 
@@ -1570,6 +1757,23 @@ const CSS_TEXT = `
 
 .hyc-guide { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; font-size: 13px; color: var(--dsw-alias-label-secondary); line-height: 1.6; }
 .hyc-guide li::marker { color: var(--dsw-alias-brand-primary); }
+.hyc-import-result {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  font-size: 12.5px;
+}
+.hyc-import-count { font-weight: 600; }
+.hyc-import-skips {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  max-height: 160px;
+  overflow: auto;
+  color: var(--dsw-alias-label-secondary);
+}
+.hyc-backup-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
 .hyc-table-wrap { overflow-x: auto; }
 .hyc-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .hyc-table th, .hyc-table td { padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--dsw-alias-border-l1); white-space: nowrap; }
@@ -1959,6 +2163,9 @@ function LedgerTab(props) {
             onChange: setSearch,
           })),
         h('div', { className: 'hyc-toolbar-spacer' }),
+        h(Btn, { variant: 'ghost', onClick: props.onImport }, tr('import.button')),
+        h(Btn, { variant: 'ghost', onClick: props.onExport }, tr('backup.button')),
+        h(Btn, { variant: 'ghost', onClick: props.onRestore }, tr('restore.button')),
         h(Btn, { variant: 'primary', onClick: onNewCustomer }, tr('ledger.new'))),
       h('div', { className: 'hyc-toolbar' },
         h(Select, {
@@ -2579,6 +2786,424 @@ function AdvanceForm(props) {
   h(Field, { label: tr('detail.advanceNote') },
     h(TextInput, { value: note, onChange: setNote })))
 }
+/* ---- 56-data.js ---- */
+/* CSV import, backup export and backup restore dialogs. */
+
+/** Columns accepted from the lead-pool CSV; matching is by name, not order. */
+const IMPORT_HEADERS = [
+  '建议等级', '客户名称', '城市', '在招岗位数', '岗位类别', '在招岗位', '薪资区间(元/月)',
+  '最近发布时间', '行业', '规模', '来源站点', '客户属性', '联系人', '电话', '岗位链接', '评分', '建议动作',
+]
+
+/** Note lines written for imported lead-pool columns, in display order. */
+const IMPORT_NOTE_FIELDS = [
+  ['在招岗位数', '在招岗位数'],
+  ['岗位类别', '岗位类别'],
+  ['在招岗位', '在招岗位'],
+  ['薪资区间(元/月)', '薪资区间'],
+  ['最近发布时间', '最近发布时间'],
+  ['来源站点', '来源站点'],
+  ['岗位链接', '岗位链接'],
+  ['客户属性', '客户属性'],
+  ['建议等级', '建议等级'],
+  ['评分', '平台评分'],
+]
+
+const RESTORE_ERROR_KEYS = {
+  json: 'restore.invalidJson',
+  format: 'restore.invalidFormat',
+  version: 'restore.invalidVersion',
+  customers: 'restore.invalidCustomers',
+}
+
+/** NFKC-folded header key: full-width parentheses and spacing do not matter. */
+function headerKey(value) {
+  return String(value ?? '').normalize('NFKC').replace(/\s+/g, '')
+}
+
+const IMPORT_HEADER_LOOKUP = new Map(IMPORT_HEADERS.map(header => [headerKey(header), header]))
+
+/**
+ * RFC 4180-style CSV reader with quoted fields, escaped quotes, embedded
+ * newlines, CRLF and a leading BOM.
+ * @param text - raw CSV text.
+ * @returns non-empty rows of cell strings.
+ */
+function parseCsvText(text) {
+  const source = String(text ?? '').replace(/^\uFEFF/, '')
+  const rows = []
+  let row = []
+  let field = ''
+  let quoted = false
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index]
+    if (quoted) {
+      if (character === '"') {
+        if (source[index + 1] === '"') {
+          field += '"'
+          index += 1
+        } else {
+          quoted = false
+        }
+      } else {
+        field += character
+      }
+    } else if (character === '"') {
+      quoted = true
+    } else if (character === ',') {
+      row.push(field)
+      field = ''
+    } else if (character === '\n' || character === '\r') {
+      if (character === '\r' && source[index + 1] === '\n') index += 1
+      row.push(field)
+      rows.push(row)
+      row = []
+      field = ''
+    } else {
+      field += character
+    }
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field)
+    rows.push(row)
+  }
+  return rows.filter(cells => cells.some(cell => String(cell).trim() !== ''))
+}
+
+/**
+ * Map CSV text to source rows keyed by the canonical header names.
+ * @param text - raw CSV text.
+ * @returns `{ rows, error }`; `error` is `'nameHeader'` without a 客户名称 column.
+ */
+function parseImportCsv(text) {
+  const rows = parseCsvText(text)
+  if (rows.length === 0) return { rows: [], error: null }
+  const mapped = rows[0].map(cell => IMPORT_HEADER_LOOKUP.get(headerKey(cell)) ?? null)
+  if (!mapped.includes('客户名称')) return { rows: [], error: 'nameHeader' }
+  const data = rows.slice(1).map((cells, index) => {
+    const values = {}
+    mapped.forEach((name, column) => {
+      if (name === null || values[name] !== undefined) return
+      values[name] = String(cells[column] ?? '').trim()
+    })
+    return { line: index + 2, values }
+  })
+  return { rows: data, error: null }
+}
+
+/** First number in a scale string such as `800-999人` or `1000人以上`. */
+function parseScale(value) {
+  const match = /(\d+(?:\.\d+)?)/.exec(String(value ?? '').replace(/[,，]/g, ''))
+  return match === null ? 0 : Math.max(0, Math.round(Number(match[1])))
+}
+
+/**
+ * Map one lead-pool row to a new-customer draft. Existing customer fields keep
+ * the pool data that has a home (industry, scale, contact, next action); the
+ * remaining lead-pool columns go into the note.
+ */
+function draftFromLeadPool(values) {
+  const draft = blankCustomer()
+  const value = name => String(values[name] ?? '').trim()
+  draft.name = value('客户名称')
+  const city = value('城市')
+  const cityBase = city.endsWith('市') ? city.slice(0, -1) : city
+  draft.city = CITIES.includes(cityBase) ? cityBase : '其他'
+  draft.industry = value('行业')
+  draft.scale = parseScale(value('规模'))
+  draft.contactName = value('联系人')
+  draft.contactPhone = value('电话')
+  const site = value('来源站点')
+  draft.source = site === '' ? '其他' : '线上咨询'
+  draft.nextAction = value('建议动作')
+  draft.stage = 'lead'
+  const noteLines = ['[线索池导入]']
+  if (city !== '' && city !== draft.city) noteLines.push('城市：' + city)
+  for (const [header, label] of IMPORT_NOTE_FIELDS) {
+    const cell = value(header)
+    if (cell !== '') noteLines.push(label + '：' + cell)
+  }
+  draft.note = noteLines.join('\n')
+  return draft
+}
+
+/**
+ * Read a picked file as text. Excel on Chinese Windows commonly writes
+ * GBK-encoded CSV, so UTF-8 is tried strictly first and GBK second.
+ */
+function readFileText(file) {
+  if (file === null || file === undefined) return Promise.resolve('')
+  if (typeof file.arrayBuffer === 'function' && typeof TextDecoder !== 'undefined') {
+    return file.arrayBuffer().then((buffer) => {
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(buffer)
+      } catch (error) {
+        try {
+          return new TextDecoder('gbk').decode(buffer)
+        } catch (fallbackError) {
+          return new TextDecoder().decode(buffer)
+        }
+      }
+    })
+  }
+  if (typeof file.text === 'function') return file.text()
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result ?? ''))
+    reader.onerror = () => resolve('')
+    reader.readAsText(file)
+  })
+}
+
+function ImportDialog(props) {
+  const { tr } = props
+  const [text, setText] = useState('')
+  const [fileName, setFileName] = useState('')
+  const [error, setError] = useState('')
+  const [result, setResult] = useState(null)
+  const parsed = useMemo(() => parseImportCsv(text), [text])
+
+  const onFile = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file === undefined) return
+    if (file.size > 5 * 1024 * 1024) {
+      setError(tr('import.fileTooLarge'))
+      return
+    }
+    setFileName(file.name ?? '')
+    setError('')
+    setResult(null)
+    try {
+      setText(await readFileText(file))
+    } catch (error) {
+      setError(tr('import.fileError'))
+    }
+  }
+  const changeText = (value) => {
+    setText(value)
+    setResult(null)
+    setError('')
+  }
+  const submit = () => {
+    if (text.trim() === '') { setError(tr('import.empty')); return }
+    if (parsed.error === 'nameHeader') { setError(tr('import.noNameHeader')); return }
+    if (parsed.rows.length === 0) { setError(tr('import.empty')); return }
+    const outcome = props.onImport(parsed.rows.map(row => ({ line: row.line, draft: draftFromLeadPool(row.values) })))
+    setResult(outcome)
+    setError('')
+  }
+  const skipped = result === null ? [] : result.skipped
+
+  return h(Modal, {
+    open: true,
+    wide: true,
+    title: tr('import.title'),
+    closeLabel: tr('common.close'),
+    onClose: props.onClose,
+    footer: [
+      h(Btn, { key: 'close', variant: 'ghost', onClick: props.onClose }, tr('common.close')),
+      h(Btn, {
+        key: 'import',
+        variant: 'primary',
+        disabled: parsed.rows.length === 0,
+        onClick: submit,
+      }, tr('import.submit')),
+    ],
+  },
+  h('p', { className: 'hyc-card-note' }, tr('import.hint')),
+  h('p', { className: 'hyc-field-hint', style: { marginBottom: 10 } }, tr('import.headerHint')),
+  h(Field, { label: tr('import.file') },
+    h('input', {
+      className: 'hyc-input',
+      type: 'file',
+      accept: '.csv,text/csv',
+      'aria-label': tr('import.file'),
+      onChange: onFile,
+    }),
+    fileName === '' ? null : h('span', { className: 'hyc-field-hint' }, tr('import.fileLoaded', { name: fileName }))),
+  h(Field, { label: tr('import.text') },
+    h(TextArea, {
+      value: text,
+      rows: 7,
+      placeholder: '客户名称,城市,行业,规模,联系人,电话,建议动作',
+      onChange: changeText,
+    })),
+  text.trim() === ''
+    ? null
+    : h('p', { className: parsed.error === null ? 'hyc-field-hint' : 'hyc-error' },
+      parsed.error === 'nameHeader' ? tr('import.noNameHeader') : tr('import.parsed', { rows: parsed.rows.length })),
+  error === '' ? null : h('p', { className: 'hyc-error' }, error),
+  result === null
+    ? null
+    : h('div', { className: 'hyc-import-result' },
+      h('div', { className: 'hyc-import-count' }, tr('import.result', { added: result.added, skipped: result.skipped.length })),
+      result.added > 0 ? h('div', { className: 'hyc-field-hint' }, tr('import.done')) : null,
+      skipped.length === 0
+        ? null
+        : h('ul', { className: 'hyc-import-skips' }, skipped.slice(0, 100).map(item => h('li', {
+          key: item.line + ':' + item.name,
+        }, tr('import.skippedLine', {
+          row: item.line,
+          name: item.name === '' ? '—' : item.name,
+          reason: tr('import.reason.' + item.reason),
+        }))))))
+}
+
+function ExportDialog(props) {
+  const { tr, backup } = props
+  const json = useMemo(() => JSON.stringify(backup, null, 2), [backup])
+  const fileName = 'huayou-crm-backup-' + fmtDay(new Date()) + '.json'
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || typeof Blob === 'undefined') {
+      return undefined
+    }
+    const objectUrl = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+    setUrl(objectUrl)
+    return () => {
+      try {
+        URL.revokeObjectURL(objectUrl)
+      } catch (error) {
+        // A revoked or unsupported URL only loses the download affordance.
+      }
+    }
+  }, [json])
+  const customers = Array.isArray(backup.customers) ? backup.customers.length : 0
+  const followUps = Array.isArray(backup.followUps) ? backup.followUps.length : 0
+  const months = Array.isArray(backup.months) ? backup.months.length : 0
+  return h(Modal, {
+    open: true,
+    wide: true,
+    title: tr('backup.title'),
+    closeLabel: tr('common.close'),
+    onClose: props.onClose,
+    footer: [
+      h(Btn, { key: 'close', variant: 'ghost', onClick: props.onClose }, tr('common.close')),
+      url === ''
+        ? h('span', { key: 'nolink', className: 'hyc-field-hint' }, tr('backup.unavailable'))
+        : h('a', {
+          key: 'download',
+          className: 'hyc-btn hyc-btn--primary',
+          href: url,
+          download: fileName,
+        }, tr('backup.download')),
+    ],
+  },
+  h('p', { className: 'hyc-card-note' }, tr('backup.hint')),
+  h('p', { className: 'hyc-field-hint' }, tr('backup.summary', { customers, followUps, months })),
+  h(Field, { label: fileName },
+    h('textarea', {
+      className: 'hyc-textarea hyc-backup-text',
+      readOnly: true,
+      rows: 12,
+      value: json,
+      'aria-label': tr('backup.title'),
+      onFocus: (event) => event.target.select(),
+    })),
+  h('p', { className: 'hyc-field-hint', style: { marginTop: 6 } }, tr('backup.copyHint')))
+}
+
+function RestoreDialog(props) {
+  const { tr } = props
+  const [text, setText] = useState('')
+  const [fileName, setFileName] = useState('')
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(null)
+  const [done, setDone] = useState(null)
+  const currentCustomers = props.currentCustomers
+
+  const changeText = (value) => {
+    setText(value)
+    setPending(null)
+    setDone(null)
+    setError('')
+  }
+  const onFile = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file === undefined) return
+    if (file.size > 10 * 1024 * 1024) {
+      setError(tr('restore.fileTooLarge'))
+      return
+    }
+    setFileName(file.name ?? '')
+    setError('')
+    setPending(null)
+    setDone(null)
+    try {
+      setText(await readFileText(file))
+    } catch (error) {
+      setError(tr('restore.fileError'))
+    }
+  }
+  const validate = () => {
+    if (text.trim() === '') { setError(tr('restore.empty')); return }
+    const parsed = parseBackupText(text)
+    if (!parsed.ok) {
+      setError(tr(RESTORE_ERROR_KEYS[parsed.reason] ?? 'restore.invalidFormat'))
+      return
+    }
+    setPending(parsed.data)
+    setError('')
+  }
+  const apply = () => {
+    if (pending === null) return
+    const counts = props.onRestore(pending)
+    setDone(counts)
+    setPending(null)
+  }
+  const countText = (data) => {
+    const count = value => (Array.isArray(value) ? value.length : Math.max(0, asNum(value)))
+    return tr('restore.counts', {
+      customers: count(data.customers),
+      followUps: count(data.followUps),
+      months: count(data.months),
+    })
+  }
+
+  const footer = done !== null
+    ? [h(Btn, { key: 'close', variant: 'primary', onClick: props.onClose }, tr('common.close'))]
+    : pending !== null
+      ? [
+        h(Btn, { key: 'cancel', variant: 'ghost', onClick: () => setPending(null) }, tr('common.cancel')),
+        h(Btn, { key: 'apply', variant: 'danger', onClick: apply }, tr('restore.confirm')),
+      ]
+      : [
+        h(Btn, { key: 'close', variant: 'ghost', onClick: props.onClose }, tr('common.close')),
+        h(Btn, { key: 'validate', variant: 'primary', disabled: text.trim() === '', onClick: validate }, tr('restore.submit')),
+      ]
+
+  return h(Modal, {
+    open: true,
+    wide: true,
+    title: tr('restore.title'),
+    closeLabel: tr('common.close'),
+    onClose: props.onClose,
+    footer,
+  },
+  done !== null
+    ? h('div', { className: 'hyc-import-result' }, h('div', { className: 'hyc-import-count' }, countText(done)))
+    : pending !== null
+      ? h('div', { className: 'hyc-import-result' },
+        h('div', { className: 'hyc-import-count' }, countText(pending)),
+        h('p', { className: 'hyc-error', style: { marginTop: 8, marginBottom: 0 } },
+          tr('restore.confirmText', { current: currentCustomers })))
+      : h('div', null,
+        h('p', { className: 'hyc-card-note' }, tr('restore.hint')),
+        h(Field, { label: tr('restore.file') },
+          h('input', {
+            className: 'hyc-input',
+            type: 'file',
+            accept: '.json,application/json',
+            'aria-label': tr('restore.file'),
+            onChange: onFile,
+          }),
+          fileName === '' ? null : h('span', { className: 'hyc-field-hint' }, tr('import.fileLoaded', { name: fileName }))),
+        h(Field, { label: tr('restore.text') },
+          h(TextArea, { value: text, rows: 8, onChange: changeText })),
+        error === '' ? null : h('p', { className: 'hyc-error' }, error)))
+}
 /* ---- 60-panels.js ---- */
 /* Funnel, monthly finance, alert centre and settings tabs. */
 
@@ -2941,6 +3566,9 @@ function App(props) {
       selectedId: customer === null ? null : customer.id,
       onSelect: setSelectedId,
       onNewCustomer: () => openForm({ kind: 'customer' }),
+      onImport: () => openForm({ kind: 'import' }),
+      onExport: () => openForm({ kind: 'backup' }),
+      onRestore: () => openForm({ kind: 'restore' }),
       onOpenForm: openForm,
       onDelete: (spec) => setConfirm(spec),
       onQuickPaid: (record) => store.saveMonthly({ ...record, paidAmount: revenueOf(record) }),
@@ -3099,6 +3727,27 @@ function renderModal(context) {
       customerId: record === undefined ? modal.customerId : record.customerId,
       onClose: closeModal,
       onSubmit: (draft) => { store.saveMonthly(draft); closeModal() },
+    })
+  }
+  if (modal.kind === 'import') {
+    return h(ImportDialog, {
+      tr,
+      onClose: closeModal,
+      onImport: (candidates) => store.importCustomers(candidates),
+    })
+  }
+  if (modal.kind === 'backup') {
+    return h(ExportDialog, { tr, backup: buildBackup(db), onClose: closeModal })
+  }
+  if (modal.kind === 'restore') {
+    return h(RestoreDialog, {
+      tr,
+      currentCustomers: db.customers.length,
+      onClose: closeModal,
+      onRestore: (data) => {
+        store.restoreBackup(data)
+        return { customers: data.customers.length, followUps: data.followUps.length, months: data.months.length }
+      },
     })
   }
   if (modal.kind === 'change') {
