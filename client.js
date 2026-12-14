@@ -20,11 +20,11 @@ const NS = 'huayou.crm'
 /** Main-panel key and sidebar entry id. */
 const PANEL_ID = 'huayou-crm'
 /** Visible console build version; tools/build.mjs requires it to match package.json. */
-const APP_VERSION = '1.3.0'
+const APP_VERSION = '4.0.0'
 
 /** Versioned local storage key. */
 const STORAGE_KEY = 'dsh.huayou-crm.state.v1'
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 5
 
 /**
  * Lifecycle stages in order. `funnel` stages are counted in the funnel board;
@@ -70,6 +70,26 @@ const SEVERITY_RANK = { high: 0, medium: 1, low: 2 }
 const ALERT_TONE = { high: 'error', medium: 'warn', low: 'idle' }
 
 const CITIES = ['深圳', '东莞', '惠州', '广州', '其他']
+
+/** Peer (competitor / subcontract partner) grades, best first. */
+const PEER_GRADES = ['AAAAA', 'AAAA', 'AAA', 'AA', 'A', 'B', 'C']
+const PEER_GRADE_RANK = { AAAAA: 7, AAAA: 6, AAA: 5, AA: 4, A: 3, B: 2, C: 1 }
+/** Core worker categories a peer supplies. */
+const PEER_TRADES = ['普工', 'CNC/数控', '电工', '钳工', '焊工', '质检', '注塑冲压', '仓储物流', '其他']
+
+/** Demand-evaluation vocabulary (see 客户需求评估模型). */
+const DEMAND_PRODUCT_LINES = ['普工线', '技工线', '双线']
+const DEMAND_SHAREHOLDERS = ['大公司', '上市公司', '有其他控股实体', '自然人单一股东', '未知']
+const DEMAND_JUDICIAL = ['被执行', '失信', '经营异常', '无']
+const DEMAND_EXPANSION = ['新建厂', '新投产', '扩产', '整体搬迁', '新园区', '新注册公司', '新设分子公司']
+const DEMAND_SUPPLIERS = ['派遣临时工', '代招正式工', '同工同酬买社保', '企业直招', '未知']
+const DEMAND_STABILITY = ['continuous', 'intermittent', 'occasional', 'longProject', 'singleProject']
+const DEMAND_SOCIAL_CHANGE = ['growth', 'flat', 'decline']
+const DEMAND_INDUSTRY_TREND = ['up', 'down']
+const DEMAND_COMPETITION = ['none', 'few', 'many', 'dense']
+const PEER_SHORTAGES = ['到岗慢', '只做临时工', '无社保资质', '结算慢', '价格高', '管理粗放']
+const PEER_MODES = ['临时工派遣', '同工同酬买社保', '代招正式工', '劳务外包']
+const SUSPECT_PEER_KEYWORDS = ['人力资源', '劳务', '人才', '企业管理', '人力']
 const SOURCES = ['园区拜访', '转介绍', '线上咨询', '行业展会', '老客户复购', '其他']
 const CHANNELS = ['电话', '微信', '拜访', '会议', '邮件', '其他']
 const CHANGE_TYPES = ['竞品进入', '价格施压', '用工缩编', '扩产增员', '联系人变更', '满意度下降']
@@ -95,6 +115,7 @@ const COPY_ZH = {
   'common.confirm': '确认删除',
   'common.all': '全部',
   'common.none': '暂无符合条件的结果',
+  'common.unset': '未填',
   'common.optional': '选填',
   'common.required': '必填',
   'common.days': '天',
@@ -460,6 +481,234 @@ const COPY_ZH = {
   'restore.counts': '{customers} 位客户 · {followUps} 条跟进 · {months} 条经营记录',
   'restore.confirmText': '将用备份覆盖当前全部台账数据（当前 {current} 位客户），此操作不可撤销。',
   'restore.confirm': '确认覆盖',
+
+  'tab.peers': '同行',
+  'peers.title': '同行库',
+  'peers.count': '{n} 家同行',
+  'peers.matched': '筛选出 {n} 家',
+  'peers.search': '搜索公司、法人、联系方式',
+  'peers.import': '导入同行库',
+  'peers.list.view': '列表',
+  'peers.map.view': '镇街地图',
+  'peers.empty.title': '还没有同行数据',
+  'peers.empty.body': '导入政府劳务派遣等级名单（同行库.csv）后，这里会按镇街和等级展示同行。',
+  'peers.empty.import': '导入同行库',
+  'peers.col.company': '公司名称',
+  'peers.col.city': '城市',
+  'peers.col.region': '区域',
+  'peers.col.grade': '等级',
+  'peers.col.risk': '风险',
+  'peers.col.legalRep': '法定代表人',
+  'peers.col.contact': '联系方式',
+  'peers.col.contactLine': '联系人/电话',
+  'peers.col.trades': '核心工种',
+  'peers.col.quality': '合作质量',
+  'peers.col.note': '备注',
+  'peers.phoneOnly': '只看有电话',
+  'peers.grade.all': '全部等级',
+  'peers.grade.unrated': '未评级',
+  'peers.risk.has': '有风险',
+  'peers.risk.none': '无风险',
+  'peers.risk.tag': '有风险',
+  'peers.risk.noneTag': '无风险记录',
+  'peers.quality.unrated': '未评',
+  'peers.page.prev': '上一页',
+  'peers.page.next': '下一页',
+  'peers.page.info': '第 {page}/{pages} 页',
+  'peers.noMatches': '没有符合条件的同行',
+  'peers.detail.title': '同行详情',
+  'peers.detail.gov': '政府名单信息',
+  'peers.detail.manual': '合作信息',
+  'peers.detail.readonly': '政府名单字段只读；导入只刷新这些字段',
+  'peers.detail.company': '公司名称',
+  'peers.detail.city': '城市',
+  'peers.detail.region': '区域',
+  'peers.detail.grade': '等级',
+  'peers.detail.risk': '风险标记',
+  'peers.detail.credit': '统一社会信用代码',
+  'peers.detail.license': '许可证编号',
+  'peers.detail.address': '地址',
+  'peers.detail.legalRep': '法定代表人',
+  'peers.detail.contact': '联系方式',
+  'peers.detail.source': '来源文件',
+  'peers.detail.contactName': '联系人',
+  'peers.detail.phone': '联系电话',
+  'peers.detail.serviceScope': '服务范围',
+  'peers.detail.expiry': '失效日期',
+  'peers.detail.recordNo': '备案编号',
+  'peers.expiry.soon': '12 个月内到期（剩余 {days} 天）',
+  'peers.expiry.expired': '已过期（{days} 天）',
+  'peers.field.trades': '核心工种',
+  'peers.field.supplyScale': '供应规模（人）',
+  'peers.field.quality': '合作质量（1–5 星）',
+  'peers.field.partnerCustomers': '合作客户',
+  'peers.field.contacts': '对接人',
+  'peers.field.note': '备注',
+  'peers.import.title': '导入同行库',
+  'peers.import.hint': '粘贴或选择同行库 CSV；按统一社会信用代码优先、否则按公司名称去重。已有同行的核心工种、合作质量、合作客户与对接人不会被覆盖。',
+  'peers.import.headerHint': '表头：城市,区域,公司名称,等级,风险标记,统一社会信用代码,许可证编号,备案编号,地址,法定代表人,联系人,联系电话,联系方式,服务范围,失效日期,来源文件',
+  'peers.import.file': '选择同行库 .csv 文件',
+  'peers.import.text': '同行库 CSV 文本',
+  'peers.import.submit': '开始导入',
+  'peers.import.parsed': '解析到 {rows} 行同行数据',
+  'peers.import.nameHeader': '未找到「公司名称」列，请检查表头',
+  'peers.import.empty': '请先粘贴 CSV 文本或选择文件',
+  'peers.import.result': '新增 {added} 家 / 更新 {updated} 家 / 跳过 {skipped} 家',
+  'peers.import.reason.missing': '缺少公司名称',
+  'peers.action.delete': '删除同行',
+  'peers.action.transfer': '转为客户',
+  'peers.field.ownStaff': '供应能力·自有（人）',
+  'peers.field.dispatchable': '供应能力·可调度（人）',
+  'peers.field.shortages': '短板',
+  'peers.field.modes': '合作模式',
+  'peers.field.pending': '标记待归类',
+  'peers.pending.tag': '待归类',
+  'peers.pendingOnly': '只看待归类',
+  'peers.recycle': '回收站',
+  'peers.restore': '恢复',
+  'peers.deleted': '已删除',
+  'peers.bulkDelete': '删除选中（{n}）',
+  'peers.bulkRestore': '恢复选中（{n}）',
+  'peers.selectAll': '全选',
+  'peers.relation.title': '竞合建议',
+  'peers.relation.line': '{label}：{advice}',
+  'peers.overlap.title': '合作客户对比',
+  'peers.overlap.empty': '还没有填写合作客户',
+  'peers.overlap.inPool': '与我重叠',
+  'peers.overlap.stage': '我的阶段：{stage}',
+  'peers.overlap.entry': '可切入',
+  'peers.overlap.create': '建为客户线索',
+  'peers.competition.view': '竞合',
+  'peers.competition.title': '竞合面板',
+  'peers.competition.hint': '按同行覆盖的客户数排序：覆盖越多竞争越激烈',
+  'peers.competition.coverage': '{n} 家同行',
+  'peers.competition.inPool': '与我重叠',
+  'peers.competition.entry': '可切入',
+  'peers.competition.peers': '服务同行',
+  'peers.competition.empty': '同行还没有填写合作客户',
+  'peers.competition.stage': '我的阶段：{stage}',
+  'peers.map.peerMode': '按同行密度',
+  'peers.map.customerMode': '按客户在招岗位密度',
+  'peers.map.densityNote': '同行密集 ≠ 客户密集：人力资源产业园会造成聚集，不代表周边客户多',
+  'peers.map.customerTotal': '客户 {customers} 家 / 在招岗位 {jobs} 个',
+  'peers.map.customerRegion': '{region}：客户 {customers} 家 / 在招岗位 {jobs} 个',
+  'peers.map.customerEmpty': '该区域暂无客户在招岗位数据',
+  'peers.map.customerTop': '按在招岗位排序',
+  'peers.map.customerJobs': '{n} 个在招岗位',
+  'peers.map.zeroNote': '无在招岗位数据的镇显示为 0，不染色',
+  'ledger.recycle': '回收站',
+  'ledger.recycleEmpty': '回收站为空',
+  'ledger.selectAll': '全选',
+  'ledger.restore': '恢复',
+  'ledger.deleted': '已删除',
+  'ledger.bulkDelete': '删除选中（{n}）',
+  'ledger.bulkRestore': '恢复选中（{n}）',
+  'ledger.suspectedBanner': '{n} 条疑似同行，建议转到同行库',
+  'ledger.suspectedTransfer': '全部转到同行库',
+  'ledger.pendingOnly': '只看待归类',
+  'ledger.classFilter': '归类',
+  'ledger.class.all': '全部',
+  'ledger.class.pending': '待归类',
+  'ledger.class.suspected': '疑似同行',
+  'customer.pendingTag': '待归类',
+  'customer.suspectedTag': '疑似同行',
+  'customer.delete': '删除客户',
+  'customer.transferPeer': '转为同行',
+  'customer.pendingMark': '标记待归类',
+  'customer.pendingUnmark': '取消待归类',
+  'customer.deleteConfirm': '删除后进入回收站，可恢复。',
+  'customer.transferConfirm': '转为同行后，联系人、电话、备注和跟进记录会归档到同行库。',
+  'customer.deleteCta': '确认删除',
+  'customer.transferCta': '确认转为同行',
+  'peers.import.fileTooLarge': '文件超过 15 MB，请改用更小的 CSV',
+  'peers.import.fileError': '文件读取失败，请重试或改为粘贴文本',
+  'peers.map.title': '镇街地图',
+  'peers.map.note': '位置示意，非精确地图',
+  'peers.map.total': '东莞 {dongguan} 家 / 惠州 {huizhou} 家',
+  'peers.map.blankRegion': '另有 {n} 家未填区域，未计入气泡',
+  'peers.map.regionTitle': '{region}：{count} 家',
+  'peers.map.avg': '平均等级 {grade}',
+  'peers.map.top': '该区域同行 Top 8（按等级）',
+  'peers.map.select': '点击气泡查看该区域同行',
+  'customer.peers.title': '本镇同行',
+  'customer.peers.summary': '{region}：同行 {count} 家（{grades}）',
+  'customer.peers.phoneCount': '其中 {n} 家有直联电话',
+  'customer.peers.phoneNone': '其中暂无直联电话',
+  'customer.peers.sample': '本镇可先接触的同行',
+  'customer.peers.dense': '同行密集只说明本地同行供给厚，不代表客户密集；可优先谈合作/接转单。',
+  'customer.peers.moderate': '同行数量中等，竞合关系要结合客户在招岗位与现有供应商判断。',
+  'customer.peers.light': '同行较少只表示本地同行供给薄，客户需求仍要看岗位与用工规模。',
+
+  'import.demandHint': '可选需求评估列：社保人数、成立年份、产品线、供应商类型、股东背景、司法风险、扩张信号、写明招聘人数、持续招聘14天、多平台招聘、发布主体数、近7天新岗位、用工稳定性、社保人数变化、行业景气、供应商出问题、最低价中标；缺列不报错。',
+  'demand.title': '需求评估',
+  'demand.edit': '编辑评估',
+  'demand.score': '需求分',
+  'demand.gradeValue': '{grade} 级',
+  'demand.red': '红牌',
+  'demand.redNone': '无红牌',
+  'demand.lineValue': '主攻{line}',
+  'demand.advice': '建议切入',
+  'demand.estimateLabel': '预估月需求',
+  'demand.estimatePeople': '{n} 人/月',
+  'demand.estimateJobCount': '按岗位数计（在招 {n} 个）',
+  'demand.ageValue': '成立 {n} 年',
+  'demand.marginal': '边际业务机会：{line} {score} 分',
+  'demand.need': '需求强度',
+  'demand.scale': '规模匹配',
+  'demand.timing': '时机窗口',
+  'demand.payment': '付款能力',
+  'demand.componentValue': '{value}/{max}',
+  'demand.redReasons': '红牌原因',
+  'demand.red.social': '社保人数 < 10 人',
+  'demand.red.judicial': '存在被执行 / 失信 / 经营异常风险',
+  'demand.red.tech': '技工线：成立不足 3 年且股东背景弱',
+  'demand.red.lowestBid': '只做最低价中标，毛利空间不足 3%',
+  'demand.red.other': '存在硬性排除条件',
+  'demand.filterGrade': '需求分级',
+  'demand.hideRed': '隐藏红牌客户',
+  'demand.rowScore': '需求 {score} · {grade}',
+  'demand.rowEstimate': '月需 {n} 人',
+  'demand.rowJobCount': '按岗位数计',
+  'demand.section.line': '分线与规模',
+  'demand.section.risk': '股东、司法与扩张',
+  'demand.section.signals': '招聘侧信号',
+  'demand.section.optional': '补充信号（选填）',
+  'demand.line': '主攻产品线',
+  'demand.productLine.auto': '自动（按岗位类别推断）',
+  'demand.headcount': '社保/在职人数',
+  'demand.foundedYear': '成立年份',
+  'demand.shareholder': '股东背景',
+  'demand.judicial': '司法风险',
+  'demand.expansion': '扩张信号',
+  'demand.suppliers': '现有供应商类型',
+  'demand.jobCount': '在招岗位数',
+  'demand.publisherCount': '发布主体数',
+  'demand.jobCategories': '在招岗位类别',
+  'demand.jobCategoriesPlaceholder': '例如：普工、操作工、质检',
+  'demand.statesHeadcount': '岗位写明招聘人数',
+  'demand.persists14': '持续招聘 ≥14 天',
+  'demand.multiPlatform': '≥2 个平台同时招',
+  'demand.newJobs7d': '近 7 天新上线岗位',
+  'demand.stability': '用工稳定性',
+  'demand.stability.continuous': '连续 6 个月有招聘',
+  'demand.stability.intermittent': '断续',
+  'demand.stability.occasional': '偶发',
+  'demand.stability.longProject': '长期项目 / 多项目并行',
+  'demand.stability.singleProject': '单项目',
+  'demand.socialChange': '社保人数变化',
+  'demand.socialChange.growth': '增长',
+  'demand.socialChange.flat': '持平',
+  'demand.socialChange.decline': '下降 >20%',
+  'demand.industryTrend': '行业景气',
+  'demand.industryTrend.up': '上升',
+  'demand.industryTrend.down': '下行',
+  'demand.supplierIssue': '现供应商出问题（年审不合格 / 黑榜 / 许可证到期 / 欠薪）',
+  'demand.lowestBid': '最低价中标且毛利 < 3%',
+  'demand.competition': '同行竞争强度',
+  'demand.competition.none': '无',
+  'demand.competition.few': '少',
+  'demand.competition.many': '多',
+  'demand.competition.dense': '密集',
 }
 /* ---- 20-util.js ---- */
 /* Small pure helpers shared by the model and the views. */
@@ -667,6 +916,10 @@ function blankCustomer() {
     contactPhone: '',
     contacts: [],
     relationMode: 'auto',
+    demand: defaultDemand(),
+    pendingClassification: false,
+    suspectedPeer: false,
+    deletedAt: '',
     source: '园区拜访',
     lines: ['pl1'],
     stage: 'lead',
@@ -685,6 +938,7 @@ function seedState() {
     profile: { ...PROFILE },
     params: defaultParams(),
     customers: [],
+    peers: [],
     followUps: [],
     deliveries: [],
     months: [],
@@ -721,6 +975,12 @@ function normalizeScores(raw) {
  */
 function normalizeCustomerKey(name) {
   return String(name ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase()
+}
+
+/** Soft-deleted records are skipped by active views and metrics. */
+function isDeleted(record) {
+  return record !== null && typeof record === 'object'
+    && typeof record.deletedAt === 'string' && record.deletedAt !== ''
 }
 
 /** Suggested lead grade mapped to the same starting value on all six dimensions. */
@@ -855,6 +1115,203 @@ function normalizeContacts(rawContacts, rawCustomer) {
   return ensurePrimaryContacts(list)
 }
 
+/**
+ * Normalize a peer grade: blank/unrated stays '', otherwise only the seven
+ * government grades are kept.
+ */
+function normalizePeerGrade(value) {
+  const grade = String(value ?? '').normalize('NFKC').trim().toUpperCase()
+  return PEER_GRADES.includes(grade) ? grade : ''
+}
+
+/** Numeric rank of a peer grade, AAAAA highest; unrated is 0. */
+function peerGradeRank(grade) {
+  return PEER_GRADE_RANK[normalizePeerGrade(grade)] ?? 0
+}
+
+function normalizeCreditCode(value) {
+  return String(value ?? '').normalize('NFKC').replace(/\s+/g, '').toUpperCase()
+}
+
+function normalizeCityName(value) {
+  return String(value ?? '').normalize('NFKC').replace(/\s+/g, '').replace(/市$/, '')
+}
+
+/** Region match key: `塘厦镇`, `塘厦` and `塘厦街道` are the same place. */
+function normalizeRegionName(value) {
+  return String(value ?? '').normalize('NFKC').replace(/\s+/g, '').replace(/(?:街道|镇|区|县)$/, '')
+}
+
+/** Normalize `2027/5/10`, `2027-05-10` and similar to `YYYY-MM-DD`. */
+function normalizeExpiryDate(value) {
+  const match = /^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})$/.exec(String(value ?? '').normalize('NFKC').trim())
+  if (match === null) return ''
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return ''
+  return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0')
+}
+
+/** Keep the imported service scope within 200 characters and normalize NBSP. */
+function normalizeServiceScope(value) {
+  return String(value ?? '').replace(/\u00a0/g, ' ').trim().slice(0, 200)
+}
+
+/** Whether a peer has a direct phone number (legacy contactInfo counts). */
+function hasPeerPhone(peer) {
+  if (peer === null || peer === undefined) return false
+  return String(peer.phone ?? '').trim() !== '' || String(peer.contactInfo ?? '').trim() !== ''
+}
+
+/** Expiry status of a peer's labor-dispatch license. */
+function peerExpiryInfo(peer, now) {
+  const expiryDate = normalizeExpiryDate(peer?.expiryDate)
+  if (expiryDate === '') return null
+  const days = dayDiff(fmtDay(new Date(now)), expiryDate)
+  if (!Number.isFinite(days)) return null
+  if (days < 0) return { date: expiryDate, days, level: 'expired' }
+  if (days <= 365) return { date: expiryDate, days, level: 'soon' }
+  return { date: expiryDate, days, level: 'later' }
+}
+
+function normalizePeer(raw) {
+  const value = raw !== null && typeof raw === 'object' ? raw : {}
+  const trades = Array.isArray(value.trades)
+    ? [...new Set(value.trades.filter(trade => PEER_TRADES.includes(trade)))]
+    : []
+  return {
+    id: typeof value.id === 'string' && value.id !== '' ? value.id : uid('p'),
+    city: typeof value.city === 'string' ? value.city.trim() : '',
+    region: typeof value.region === 'string' ? value.region.trim() : '',
+    companyName: typeof value.companyName === 'string' ? value.companyName.trim() : '',
+    grade: normalizePeerGrade(value.grade),
+    riskFlag: typeof value.riskFlag === 'string' ? value.riskFlag.trim() : '',
+    creditCode: typeof value.creditCode === 'string' ? value.creditCode.trim() : '',
+    licenseNo: typeof value.licenseNo === 'string' ? value.licenseNo.trim() : '',
+    address: typeof value.address === 'string' ? value.address.trim() : '',
+    legalRep: typeof value.legalRep === 'string' ? value.legalRep.trim() : '',
+    contactName: typeof value.contactName === 'string' ? value.contactName.trim() : '',
+    phone: (typeof value.phone === 'string' && value.phone.trim() !== '')
+      ? value.phone.trim()
+      : (typeof value.contactInfo === 'string' ? value.contactInfo.trim() : ''),
+    contactInfo: typeof value.contactInfo === 'string' ? value.contactInfo.trim() : '',
+    serviceScope: normalizeServiceScope(value.serviceScope),
+    expiryDate: normalizeExpiryDate(value.expiryDate),
+    recordNo: typeof value.recordNo === 'string' ? value.recordNo.trim() : '',
+    sourceFile: typeof value.sourceFile === 'string' ? value.sourceFile.trim() : '',
+    trades,
+    supplyScale: Math.max(0, Math.round(asNum(value.supplyScale))),
+    quality: clamp(Math.round(asNum(value.quality)), 0, 5),
+    partnerCustomers: typeof value.partnerCustomers === 'string' ? value.partnerCustomers : '',
+    ownStaff: Math.max(0, Math.round(asNum(value.ownStaff))),
+    dispatchableStaff: Math.max(0, Math.round(asNum(value.dispatchableStaff))),
+    shortages: normalizeDemandList(value.shortages, PEER_SHORTAGES),
+    cooperationModes: normalizeDemandList(value.cooperationModes, PEER_MODES),
+    contacts: normalizeContacts(value.contacts, value),
+    note: typeof value.note === 'string' ? value.note.trim() : '',
+    pendingClassification: value.pendingClassification === true,
+    deletedAt: typeof value.deletedAt === 'string' ? value.deletedAt : '',
+    createdAt: typeof value.createdAt === 'string' ? value.createdAt : nowISO(),
+    updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : nowISO(),
+  }
+}
+
+function normalizePeers(peers) {
+  return (Array.isArray(peers) ? peers : [])
+    .filter(peer => peer !== null && typeof peer === 'object')
+    .map(normalizePeer)
+}
+
+function comparePeersByGrade(left, right) {
+  const byGrade = peerGradeRank(right.grade) - peerGradeRank(left.grade)
+  if (byGrade !== 0) return byGrade
+  return String(left.companyName).localeCompare(String(right.companyName), 'zh-CN')
+}
+
+/** List order: highest grade first, then company name. */
+function sortPeersByGrade(peers) {
+  return peers.slice().sort(comparePeersByGrade)
+}
+
+/** Peers whose city and region match the customer's city / 镇区. */
+function peersOfCustomerRegion(peers, customer) {
+  if (customer === null || customer === undefined) return []
+  const city = normalizeCityName(customer.city)
+  const region = normalizeRegionName(customer.district)
+  if (city === '' || region === '') return []
+  return (Array.isArray(peers) ? peers : []).filter(peer => (
+    !isDeleted(peer) && normalizeCityName(peer.city) === city && normalizeRegionName(peer.region) === region
+  ))
+}
+
+/**
+ * "本镇同行" summary for a customer: count, grade composition and a density
+ * verdict; null when the customer's region has no peer records.
+ */
+function peerRegionSummary(peers, customer) {
+  const matched = peersOfCustomerRegion(peers, customer)
+  if (matched.length === 0) return null
+  const counts = new Map()
+  for (const peer of matched) {
+    const grade = normalizePeerGrade(peer.grade)
+    counts.set(grade, (counts.get(grade) ?? 0) + 1)
+  }
+  const byGrade = PEER_GRADES.concat([''])
+    .filter(grade => counts.has(grade))
+    .map(grade => ({ grade, count: counts.get(grade) }))
+  return {
+    city: matched[0].city,
+    region: matched[0].region,
+    count: matched.length,
+    phoneCount: matched.filter(peer => hasPeerPhone(peer)).length,
+    byGrade,
+    advice: matched.length >= 50 ? 'dense' : matched.length >= 10 ? 'moderate' : 'light',
+  }
+}
+
+/**
+ * Aggregate peers into city/region bubbles: count, average grade rank (over
+ * graded peers) and the top 8 by grade. Regions are matched on the short name.
+ */
+function peerMapData(peers) {
+  const groups = new Map()
+  for (const peer of Array.isArray(peers) ? peers : []) {
+    if (isDeleted(peer) || normalizeRegionName(peer.region) === '') continue
+    const city = normalizeCityName(peer.city)
+    const key = city + '|' + normalizeRegionName(peer.region)
+    let group = groups.get(key)
+    if (group === undefined) {
+      group = {
+        key,
+        city,
+        region: peer.region,
+        count: 0,
+        gradeSum: 0,
+        graded: 0,
+        peers: [],
+      }
+      groups.set(key, group)
+    }
+    group.count += 1
+    const grade = normalizePeerGrade(peer.grade)
+    if (grade !== '') {
+      group.gradeSum += peerGradeRank(grade)
+      group.graded += 1
+    }
+    group.peers.push(peer)
+  }
+  return [...groups.values()].map(group => ({
+    key: group.key,
+    city: group.city,
+    region: group.region,
+    count: group.count,
+    averageRank: group.graded > 0 ? group.gradeSum / group.graded : 0,
+    top: group.peers.slice().sort(comparePeersByGrade).slice(0, 8),
+  }))
+}
+
 /** Relationship-depth result for one customer, with its evidence contact. */
 function relationOf(customer) {
   const fallback = clamp(asNum(customer.scores?.relation), 0, 100)
@@ -887,6 +1344,7 @@ function normalizeCustomer(raw) {
     scale: Math.max(0, asNum(value.scale)),
     contacts,
     relationMode: value.relationMode === 'manual' ? 'manual' : 'auto',
+    demand: normalizeDemand(value.demand),
     contactName: primary === null ? '' : primary.name,
     contactTitle: primary === null ? '' : primary.title,
     contactPhone: primary === null ? '' : primary.phone,
@@ -903,6 +1361,9 @@ function normalizeCustomer(raw) {
     updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : nowISO(),
     stageSince: typeof value.stageSince === 'string' ? value.stageSince : nowISO(),
     lastContactAt: typeof value.lastContactAt === 'string' ? value.lastContactAt : '',
+    deletedAt: typeof value.deletedAt === 'string' ? value.deletedAt : '',
+    pendingClassification: value.pendingClassification === true,
+    suspectedPeer: value.suspectedPeer === true,
   }
 }
 
@@ -938,8 +1399,8 @@ function normalizeParams(raw) {
 
 function normalizeState(raw) {
   if (raw === null || typeof raw !== 'object') return null
-  // Version 1 held the single-contact fields; normalizeCustomer migrates them.
-  if (raw.version !== 1 && raw.version !== SCHEMA_VERSION) return null
+  // Versions 1/2/3 lack contacts, peers or the demand profile; normalizers migrate.
+  if (![1, 2, 3, 4, SCHEMA_VERSION].includes(raw.version)) return null
   const base = seedState()
   const arrayOf = (value) => (Array.isArray(value) ? value : [])
   return {
@@ -951,6 +1412,7 @@ function normalizeState(raw) {
     },
     params: normalizeParams(raw.params),
     customers: arrayOf(raw.customers).map(normalizeCustomer),
+    peers: normalizePeers(raw.peers),
     followUps: arrayOf(raw.followUps).filter(record => record !== null && typeof record === 'object'),
     deliveries: arrayOf(raw.deliveries).filter(record => record !== null && typeof record === 'object'),
     months: arrayOf(raw.months).filter(record => record !== null && typeof record === 'object'),
@@ -973,6 +1435,82 @@ function summarizeChanges(previous, next) {
   }
   if (fields.length === 0) return '字段无变化'
   return '更新字段：' + fields.join('、')
+}
+
+/** Human-readable archive of a customer's follow-ups for the peer note. */
+function archiveFollowUps(followups) {
+  const rows = followups.slice().sort((left, right) => new Date(left.at).getTime() - new Date(right.at).getTime())
+  if (rows.length === 0) return ''
+  const lines = rows.map(record => {
+    const meta = [fmtStamp(record.at), record.channel]
+    if (record.contact !== '') meta.push(record.contact)
+    let line = meta.join(' · ') + '：' + record.content
+    if (record.outcome !== '') line += '；反馈：' + record.outcome
+    if (record.nextStep !== '') line += '；下一步：' + record.nextStep
+    return line
+  })
+  return '跟进记录归档（' + rows.length + ' 条）：\n' + lines.join('\n')
+}
+
+/** Build the peer record produced when a customer is moved to the peer pool. */
+function peerDraftFromCustomer(customer, followups, at) {
+  const primary = (customer.contacts ?? []).find(contact => contact.isPrimary) ?? (customer.contacts ?? [])[0] ?? null
+  const archive = [
+    customer.note,
+    '',
+    '[由客户池转入同行库]',
+    '原客户阶段：' + (STAGE_LABELS[customer.stage] ?? customer.stage),
+    customer.city === '' && customer.district === '' ? '' : '原客户区域：' + customer.city + ' / ' + customer.district,
+    archiveFollowUps(followups),
+  ].filter(part => typeof part === 'string' && part !== '').join('\n')
+  return {
+    companyName: customer.name,
+    city: customer.city,
+    region: customer.district,
+    contacts: (customer.contacts ?? []).map(contact => ({ ...contact })),
+    contactName: primary === null ? customer.contactName : primary.name,
+    phone: primary === null ? customer.contactPhone : primary.phone,
+    note: archive,
+    partnerCustomers: '',
+    sourceFile: '由客户转入',
+    pendingClassification: customer.pendingClassification === true,
+    createdAt: at,
+    updatedAt: at,
+  }
+}
+
+/** Build the customer record produced when a peer is moved to the customer pool. */
+function customerDraftFromPeer(peer, at) {
+  const contacts = (peer.contacts ?? []).map(contact => ({ ...contact }))
+  if (contacts.length === 0 && (peer.contactName !== '' || peer.phone !== '')) {
+    contacts.push({
+      id: uid('ct'), name: peer.contactName, title: '', role: '其他', phone: peer.phone,
+      wechat: '', level: 3, isPrimary: true, note: '',
+    })
+  }
+  const note = [
+    peer.note,
+    '',
+    '[由同行库转入客户池]',
+    peer.partnerCustomers === '' ? '' : '原同行合作客户：\n' + peer.partnerCustomers,
+    peer.serviceScope === '' ? '' : '原同行服务范围：' + peer.serviceScope,
+    peer.ownStaff + peer.dispatchableStaff === 0 ? '' : '原同行供应能力：自有 ' + peer.ownStaff + ' / 可调度 ' + peer.dispatchableStaff,
+    peer.shortages.length === 0 ? '' : '原同行短板：' + peer.shortages.join('、'),
+    peer.cooperationModes.length === 0 ? '' : '原同行合作模式：' + peer.cooperationModes.join('、'),
+  ].filter(part => typeof part === 'string' && part !== '').join('\n')
+  return {
+    name: peer.companyName,
+    city: CITIES.includes(peer.city) ? peer.city : '其他',
+    district: peer.region,
+    contacts,
+    note,
+    source: '其他',
+    stage: 'lead',
+    pendingClassification: peer.pendingClassification === true,
+    suspectedPeer: false,
+    createdAt: at,
+    updatedAt: at,
+  }
 }
 
 /** Local store with a synchronous snapshot for `useSyncExternalStore`. */
@@ -1029,6 +1567,7 @@ function createStore() {
         industry: String(draft.industry ?? '').trim(),
         contacts: normalizeContacts(draft.contacts, draft),
         relationMode: draft.relationMode === 'manual' ? 'manual' : 'auto',
+        demand: normalizeDemand(draft.demand),
         competitor: String(draft.competitor ?? '').trim(),
         note: String(draft.note ?? '').trim(),
         nextAction: String(draft.nextAction ?? '').trim(),
@@ -1276,6 +1815,286 @@ function createStore() {
     })
   }
 
+  /**
+   * Upsert peers from the government list: match by credit code first, then by
+   * company name. Only government fields are refreshed; manual cooperation
+   * fields (trades, quality, customers, contacts, note) stay as entered.
+   */
+  const importPeers = (candidates) => {
+    const outcome = { added: 0, updated: 0, skipped: [] }
+    mutate((db) => {
+      const at = nowISO()
+      const peers = db.peers.slice()
+      const byCredit = new Map()
+      const byName = new Map()
+      const indexPeer = (peer) => {
+        const credit = normalizeCreditCode(peer.creditCode)
+        if (credit !== '') byCredit.set(credit, peer)
+        const name = normalizeCustomerKey(peer.companyName)
+        if (name !== '') byName.set(name, peer)
+      }
+      for (const peer of peers) indexPeer(peer)
+      for (const candidate of candidates) {
+        const draft = candidate !== null && typeof candidate === 'object' ? candidate.peer : null
+        const companyName = String(draft?.companyName ?? '').trim()
+        if (companyName === '') {
+          outcome.skipped.push({ line: candidate?.line ?? 0, name: '', reason: 'missing' })
+          continue
+        }
+        const credit = normalizeCreditCode(draft.creditCode)
+        const nameKey = normalizeCustomerKey(companyName)
+        const existing = (credit !== '' ? byCredit.get(credit) : undefined) ?? byName.get(nameKey)
+        if (existing !== undefined) {
+          const updatedPeer = {
+            ...existing,
+            city: String(draft.city ?? '').trim(),
+            region: String(draft.region ?? '').trim(),
+            companyName,
+            grade: normalizePeerGrade(draft.grade),
+            riskFlag: String(draft.riskFlag ?? '').trim(),
+            creditCode: credit !== '' ? String(draft.creditCode).trim() : existing.creditCode,
+            licenseNo: String(draft.licenseNo ?? '').trim(),
+            address: String(draft.address ?? '').trim(),
+            legalRep: String(draft.legalRep ?? '').trim(),
+            contactName: String(draft.contactName ?? '').trim() !== ''
+              ? String(draft.contactName).trim() : existing.contactName,
+            phone: String(draft.phone ?? '').trim() !== '' ? String(draft.phone).trim() : existing.phone,
+            contactInfo: String(draft.contactInfo ?? '').trim() !== ''
+              ? String(draft.contactInfo).trim() : existing.contactInfo,
+            serviceScope: String(draft.serviceScope ?? '').trim() !== ''
+              ? normalizeServiceScope(draft.serviceScope) : existing.serviceScope,
+            expiryDate: normalizeExpiryDate(draft.expiryDate) !== ''
+              ? normalizeExpiryDate(draft.expiryDate) : existing.expiryDate,
+            recordNo: String(draft.recordNo ?? '').trim() !== ''
+              ? String(draft.recordNo).trim() : existing.recordNo,
+            sourceFile: String(draft.sourceFile ?? '').trim(),
+            updatedAt: at,
+          }
+          const position = peers.findIndex(peer => peer.id === existing.id)
+          if (position >= 0) peers[position] = updatedPeer
+          indexPeer(updatedPeer)
+          outcome.updated += 1
+          continue
+        }
+        const created = normalizePeer({
+          ...draft,
+          companyName,
+          id: uid('p'),
+          createdAt: at,
+          updatedAt: at,
+        })
+        peers.push(created)
+        indexPeer(created)
+        outcome.added += 1
+      }
+      if (outcome.added === 0 && outcome.updated === 0) return db
+      return { ...db, peers }
+    })
+    return outcome
+  }
+
+  /** Save only the manual cooperation fields of one peer. */
+  const savePeer = (peerId, draft) => {
+    mutate((db) => {
+      const peer = db.peers.find(candidate => candidate.id === peerId)
+      if (peer === undefined) return db
+      const trades = Array.isArray(draft.trades)
+        ? [...new Set(draft.trades.filter(trade => PEER_TRADES.includes(trade)))]
+        : peer.trades
+      const contacts = Array.isArray(draft.contacts)
+        ? normalizeContacts(draft.contacts, draft)
+        : peer.contacts
+      const updated = {
+        ...peer,
+        trades,
+        supplyScale: Math.max(0, Math.round(asNum(draft.supplyScale))),
+        quality: clamp(Math.round(asNum(draft.quality)), 0, 5),
+        partnerCustomers: String(draft.partnerCustomers ?? ''),
+        ownStaff: Math.max(0, Math.round(asNum(draft.ownStaff))),
+        dispatchableStaff: Math.max(0, Math.round(asNum(draft.dispatchableStaff))),
+        shortages: Array.isArray(draft.shortages) ? draft.shortages.filter(item => PEER_SHORTAGES.includes(item)) : peer.shortages,
+        cooperationModes: Array.isArray(draft.cooperationModes) ? draft.cooperationModes.filter(item => PEER_MODES.includes(item)) : peer.cooperationModes,
+        pendingClassification: draft.pendingClassification === true,
+        contacts,
+        note: String(draft.note ?? '').trim(),
+        updatedAt: nowISO(),
+      }
+      return { ...db, peers: db.peers.map(candidate => (candidate.id === peerId ? updated : candidate)) }
+    })
+  }
+
+  /** Replace a customer's demand-evaluation profile. */
+  const saveDemand = (customerId, draft) => {
+    mutate((db) => {
+      const customer = db.customers.find(candidate => candidate.id === customerId)
+      if (customer === undefined) return db
+      const demand = normalizeDemand(draft)
+      const updated = { ...customer, demand, updatedAt: nowISO() }
+      const nextDb = { ...db, customers: db.customers.map(candidate => (candidate.id === customerId ? updated : candidate)) }
+      const evaluation = demandEvaluation(updated, db.peers, Date.now())
+      return appendEvent(nextDb, customerId, 'customer', '更新需求评估',
+        '需求分 ' + evaluation.score + ' · ' + evaluation.grade + (evaluation.red ? ' · 红牌' : ''))
+    })
+  }
+
+  const setDeleted = (collection, id, deleted) => {
+    mutate((db) => ({
+      ...db,
+      [collection]: db[collection].map(item => (
+        item.id === id ? { ...item, deletedAt: deleted ? nowISO() : '', updatedAt: nowISO() } : item
+      )),
+    }))
+  }
+  const setManyDeleted = (collection, ids, deleted) => {
+    const set = new Set(ids)
+    mutate((db) => ({
+      ...db,
+      [collection]: db[collection].map(item => (
+        set.has(item.id) ? { ...item, deletedAt: deleted ? nowISO() : '', updatedAt: nowISO() } : item
+      )),
+    }))
+  }
+  const deleteCustomer = (id) => setDeleted('customers', id, true)
+  const restoreCustomer = (id) => setDeleted('customers', id, false)
+  const deleteCustomers = (ids) => setManyDeleted('customers', ids, true)
+  const restoreCustomers = (ids) => setManyDeleted('customers', ids, false)
+  const deletePeer = (id) => setDeleted('peers', id, true)
+  const restorePeer = (id) => setDeleted('peers', id, false)
+  const deletePeers = (ids) => setManyDeleted('peers', ids, true)
+  const restorePeers = (ids) => setManyDeleted('peers', ids, false)
+  const setCustomerPending = (id, value) => {
+    mutate((db) => ({
+      ...db,
+      customers: db.customers.map(customer => (
+        customer.id === id ? { ...customer, pendingClassification: value === true, updatedAt: nowISO() } : customer
+      )),
+    }))
+  }
+  const setPeerPending = (id, value) => {
+    mutate((db) => ({
+      ...db,
+      peers: db.peers.map(peer => (
+        peer.id === id ? { ...peer, pendingClassification: value === true, updatedAt: nowISO() } : peer
+      )),
+    }))
+  }
+
+  /** Move one customer into the peer pool; contacts, phone and follow-ups are kept. */
+  const transferCustomerToPeer = (customerId) => {
+    let movedPeerId = ''
+    mutate((db) => {
+      const customer = db.customers.find(candidate => candidate.id === customerId)
+      if (customer === undefined) return db
+      const at = nowISO()
+      const followups = db.followUps.filter(record => record.customerId === customerId)
+      const draft = peerDraftFromCustomer(customer, followups, at)
+      const existing = db.peers.find(peer => !isDeleted(peer) && normalizeCustomerKey(peer.companyName) === normalizeCustomerKey(customer.name))
+      let peers = db.peers
+      if (existing === undefined) {
+        const peer = normalizePeer(draft)
+        peers = db.peers.concat([peer])
+        movedPeerId = peer.id
+      } else {
+        const mergedNote = [existing.note, draft.note].filter(part => part !== '').join('\n\n')
+        const mergedContacts = (existing.contacts ?? []).slice()
+        for (const contact of draft.contacts ?? []) {
+          if (!mergedContacts.some(candidate => normalizeCustomerKey(candidate.name) === normalizeCustomerKey(contact.name) && candidate.phone === contact.phone)) {
+            mergedContacts.push(contact)
+          }
+        }
+        peers = db.peers.map(peer => peer.id === existing.id
+          ? { ...peer, note: mergedNote, contacts: ensurePrimaryContacts(mergedContacts), updatedAt: at }
+          : peer)
+        movedPeerId = existing.id
+      }
+      return {
+        ...db,
+        peers,
+        customers: db.customers.filter(candidate => candidate.id !== customerId),
+        followUps: db.followUps.filter(record => record.customerId !== customerId),
+        events: db.events.filter(event => event.customerId !== customerId),
+      }
+    })
+    return movedPeerId
+  }
+
+  /** Batch transfer used by the suspected-peer banner. */
+  const transferCustomersToPeers = (ids) => {
+    let count = 0
+    for (const id of Array.isArray(ids) ? ids : []) {
+      if (transferCustomerToPeer(id) !== '') count += 1
+    }
+    return count
+  }
+
+  /** Move one peer into the customer pool, preserving contacts and notes. */
+  const transferPeerToCustomer = (peerId) => {
+    let movedCustomerId = ''
+    mutate((db) => {
+      const peer = db.peers.find(candidate => candidate.id === peerId)
+      if (peer === undefined) return db
+      const at = nowISO()
+      const draft = customerDraftFromPeer(peer, at)
+      const existing = db.customers.find(customer => !isDeleted(customer) && normalizeCustomerKey(customer.name) === normalizeCustomerKey(peer.companyName))
+      let customers = db.customers
+      if (existing === undefined) {
+        const customer = normalizeCustomer({ ...draft, id: uid('c') })
+        customers = db.customers.concat([customer])
+        movedCustomerId = customer.id
+      } else {
+        const mergedNote = [existing.note, draft.note].filter(part => part !== '').join('\n\n')
+        const mergedContacts = (existing.contacts ?? []).slice()
+        for (const contact of draft.contacts ?? []) {
+          if (!mergedContacts.some(candidate => normalizeCustomerKey(candidate.name) === normalizeCustomerKey(contact.name) && candidate.phone === contact.phone)) {
+            mergedContacts.push(contact)
+          }
+        }
+        customers = db.customers.map(customer => customer.id === existing.id
+          ? { ...customer, note: mergedNote, contacts: ensurePrimaryContacts(mergedContacts), updatedAt: at }
+          : customer)
+        movedCustomerId = existing.id
+      }
+      return {
+        ...db,
+        customers,
+        peers: db.peers.filter(candidate => candidate.id !== peerId),
+      }
+    })
+    return movedCustomerId
+  }
+
+  /** Create a lead from a peer's partner factory (竞合视图). */
+  const createLeadFromPartner = (peerId, partnerName) => {
+    const name = String(partnerName ?? '').trim()
+    if (name === '') return ''
+    let customerId = ''
+    mutate((db) => {
+      const existing = db.customers.find(customer => !isDeleted(customer) && normalizeCustomerKey(customer.name) === normalizeCustomerKey(name))
+      if (existing !== undefined) {
+        customerId = existing.id
+        return db
+      }
+      const peer = db.peers.find(candidate => candidate.id === peerId)
+      const at = nowISO()
+      const customer = normalizeCustomer({
+        ...blankCustomer(),
+        name,
+        city: peer !== undefined && CITIES.includes(peer.city) ? peer.city : '东莞',
+        district: peer === undefined ? '' : peer.region,
+        industry: peer === undefined ? '' : peer.trades.join('、'),
+        note: peer === undefined ? '来自同行合作客户' : '来自同行「' + peer.companyName + '」的合作客户',
+        stage: 'lead',
+        createdAt: at,
+        updatedAt: at,
+        stageSince: at,
+        lastContactAt: '',
+      })
+      customerId = customer.id
+      return { ...db, customers: db.customers.concat([customer]) }
+    })
+    return customerId
+  }
+
   const saveParams = (draft) => {
     mutate((db) => ({ ...db, params: normalizeParams(draft) }))
   }
@@ -1318,6 +2137,7 @@ function createStore() {
             patch.scores = {}
             for (const dim of DIMS) patch.scores[dim] = candidate.scoreSeed
           }
+          if (draft?.suspectedPeer === true) patch.suspectedPeer = true
           const draftContacts = Array.isArray(draft?.contacts) ? draft.contacts.map(normalizeContact) : []
           const incoming = draftContacts.find(contact => contact.isPrimary) ?? draftContacts[0] ?? null
           if (incoming !== null && (incoming.name !== '' || incoming.phone !== '')) {
@@ -1344,6 +2164,10 @@ function createStore() {
           }
           if (typeof candidate.noteBlock === 'string' && candidate.noteBlock.trim() !== '') {
             patch.note = mergeImportNote(existing.note, candidate.noteBlock)
+          }
+          if (candidate.demandPatch !== null && typeof candidate.demandPatch === 'object'
+            && Object.keys(candidate.demandPatch).length > 0) {
+            patch.demand = mergeDemandFields(existing.demand, candidate.demandPatch)
           }
           const nextCustomer = { ...existing, ...patch }
           const position = customers.findIndex(customer => customer.id === existing.id)
@@ -1433,6 +2257,23 @@ function createStore() {
     removeChange,
     saveContact,
     removeContact,
+    importPeers,
+    savePeer,
+    saveDemand,
+    deleteCustomer,
+    restoreCustomer,
+    deleteCustomers,
+    restoreCustomers,
+    deletePeer,
+    restorePeer,
+    deletePeers,
+    restorePeers,
+    setCustomerPending,
+    setPeerPending,
+    transferCustomerToPeer,
+    transferCustomersToPeers,
+    transferPeerToCustomer,
+    createLeadFromPartner,
     saveParams,
     resetParams,
     importCustomers,
@@ -1452,6 +2293,7 @@ function buildBackup(db) {
     profile: { ...db.profile },
     params: cloneJSON(db.params),
     customers: cloneJSON(db.customers),
+    peers: cloneJSON(db.peers),
     followUps: cloneJSON(db.followUps),
     deliveries: cloneJSON(db.deliveries),
     months: cloneJSON(db.months),
@@ -1475,7 +2317,7 @@ function parseBackupText(text) {
   if (raw === null || typeof raw !== 'object' || raw.format !== BACKUP_FORMAT) {
     return { ok: false, reason: 'format' }
   }
-  if (raw.version !== 1 && raw.version !== SCHEMA_VERSION) return { ok: false, reason: 'version' }
+  if (![1, 2, 3, 4, SCHEMA_VERSION].includes(raw.version)) return { ok: false, reason: 'version' }
   if (!Array.isArray(raw.customers)) return { ok: false, reason: 'customers' }
   const arrayOf = (value) => (Array.isArray(value) ? value.filter(item => item !== null && typeof item === 'object') : [])
   return {
@@ -1488,6 +2330,7 @@ function parseBackupText(text) {
       },
       params: normalizeParams(raw.params),
       customers: raw.customers.map(normalizeCustomer),
+      peers: normalizePeers(raw.peers),
       followUps: arrayOf(raw.followUps),
       deliveries: arrayOf(raw.deliveries),
       months: arrayOf(raw.months),
@@ -1583,6 +2426,7 @@ function alertsOf(db, params, now) {
   const today = new Date(now)
   const alerts = []
   for (const customer of db.customers) {
+    if (isDeleted(customer)) continue
     for (const record of db.months) {
       if (record.customerId !== customer.id) continue
       const due = paymentDueDay(record, params)
@@ -1685,13 +2529,13 @@ function buildPlays(customer, alerts, db) {
 }
 
 function funnelOf(db, now) {
-  const active = db.customers.filter(customer => customer.stage !== 'terminated')
+  const active = db.customers.filter(customer => !isDeleted(customer) && customer.stage !== 'terminated')
   const reached = (stage) => active.filter(customer => {
     const current = STAGE_BY_ID[customer.stage]
     return current !== undefined && current.order >= stage.order
   })
   const rows = FUNNEL_STAGES.map((stage, index) => {
-    const current = db.customers.filter(customer => customer.stage === stage.id)
+    const current = db.customers.filter(customer => !isDeleted(customer) && customer.stage === stage.id)
     const reachedCustomers = reached(stage)
     const previousReached = index === 0 ? null : reached(FUNNEL_STAGES[index - 1]).length
     const sum = (field) => current.reduce((total, customer) => total + Math.max(0, asNum(customer[field])), 0)
@@ -1717,8 +2561,8 @@ function funnelOf(db, now) {
     rows,
     overall,
     stale,
-    renewal: db.customers.filter(customer => customer.stage === 'renewal').length,
-    terminated: db.customers.filter(customer => customer.stage === 'terminated').length,
+    renewal: db.customers.filter(customer => !isDeleted(customer) && customer.stage === 'renewal').length,
+    terminated: db.customers.filter(customer => !isDeleted(customer) && customer.stage === 'terminated').length,
     pool: active.length,
   }
 }
@@ -1784,6 +2628,361 @@ function monthlyStatusOf(record, params, now) {
   if (overdueDays > 0) return { tone: 'error', key: 'monthly.status.overdue', days: overdueDays }
   if (paid > 0) return { tone: 'warn', key: 'monthly.status.partial', days: 0 }
   return { tone: 'warn', key: 'monthly.status.unpaid', days: 0 }
+}
+/* ---- 32-demand.js ---- */
+/* Customer demand evaluation model (客户需求评估模型, 华右版). */
+
+/** Fresh demand profile for a customer. */
+function defaultDemand() {
+  return {
+    productLine: 'auto',
+    headcount: 0,
+    foundedYear: 0,
+    shareholder: '未知',
+    judicial: [],
+    expansion: [],
+    suppliers: [],
+    jobCount: 0,
+    statesHeadcount: false,
+    persists14: false,
+    multiPlatform: false,
+    publisherCount: 0,
+    jobCategories: '',
+    newJobs7d: false,
+    stability: '',
+    socialChange: '',
+    industryTrend: '',
+    supplierIssue: false,
+    lowestBid: false,
+    competition: '',
+  }
+}
+
+function normalizeDemandList(raw, allowed) {
+  if (!Array.isArray(raw)) return []
+  return [...new Set(raw.filter(item => allowed.includes(item)))]
+}
+
+/** Normalize a stored or imported demand profile. */
+function normalizeDemand(raw) {
+  const value = raw !== null && typeof raw === 'object' ? raw : {}
+  const productLine = DEMAND_PRODUCT_LINES.includes(value.productLine) || value.productLine === 'auto'
+    ? value.productLine
+    : 'auto'
+  let judicial = normalizeDemandList(value.judicial, DEMAND_JUDICIAL)
+  if (judicial.some(item => item !== '无')) judicial = judicial.filter(item => item !== '无')
+  let suppliers = normalizeDemandList(value.suppliers, DEMAND_SUPPLIERS)
+  if (suppliers.some(item => item !== '未知')) suppliers = suppliers.filter(item => item !== '未知')
+  return {
+    productLine,
+    headcount: Math.max(0, Math.round(asNum(value.headcount))),
+    foundedYear: Math.max(0, Math.round(asNum(value.foundedYear))),
+    shareholder: DEMAND_SHAREHOLDERS.includes(value.shareholder) ? value.shareholder : '未知',
+    judicial,
+    expansion: normalizeDemandList(value.expansion, DEMAND_EXPANSION),
+    suppliers,
+    jobCount: Math.max(0, Math.round(asNum(value.jobCount))),
+    statesHeadcount: value.statesHeadcount === true,
+    persists14: value.persists14 === true,
+    multiPlatform: value.multiPlatform === true,
+    publisherCount: Math.max(0, Math.round(asNum(value.publisherCount))),
+    jobCategories: typeof value.jobCategories === 'string' ? value.jobCategories.trim() : '',
+    newJobs7d: value.newJobs7d === true,
+    stability: DEMAND_STABILITY.includes(value.stability) ? value.stability : '',
+    socialChange: DEMAND_SOCIAL_CHANGE.includes(value.socialChange) ? value.socialChange : '',
+    industryTrend: DEMAND_INDUSTRY_TREND.includes(value.industryTrend) ? value.industryTrend : '',
+    supplierIssue: value.supplierIssue === true,
+    lowestBid: value.lowestBid === true,
+    competition: DEMAND_COMPETITION.includes(value.competition) ? value.competition : '',
+  }
+}
+
+/** Apply only the fields an import actually supplied, keeping manual values. */
+function mergeDemandFields(existing, patch) {
+  const base = normalizeDemand(existing)
+  if (patch === null || typeof patch !== 'object') return base
+  const next = { ...base }
+  for (const key of Object.keys(patch)) {
+    if (patch[key] === undefined) continue
+    next[key] = patch[key]
+  }
+  return normalizeDemand(next)
+}
+
+/**
+ * Which product line the customer belongs to when the operator left it on
+ * auto: job category text first, then the selected product lines.
+ */
+function inferProductLine(customer) {
+  const demand = normalizeDemand(customer?.demand)
+  const text = [demand.jobCategories, customer?.note, customer?.industry, customer?.name]
+    .filter(part => typeof part === 'string' && part !== '').join(' ')
+  const worker = /普工|操作工|组装|包装|质检/.test(text)
+  const technician = /电工|钳工|调试|机修|CNC|数控/.test(text)
+  if (worker && technician) return '双线'
+  if (technician) return '技工线'
+  if (worker) return '普工线'
+  const lines = Array.isArray(customer?.lines) ? customer.lines : []
+  const workerLine = lines.includes('pl1') || lines.includes('pl2')
+  const technicianLine = lines.includes('pl3') || lines.includes('pl4')
+  if (workerLine && technicianLine) return '双线'
+  if (technicianLine) return '技工线'
+  return '普工线'
+}
+
+/** Explicit line, or the auto inference. */
+function effectiveProductLine(customer) {
+  const demand = normalizeDemand(customer?.demand)
+  return demand.productLine === 'auto' ? inferProductLine(customer) : demand.productLine
+}
+
+/** Age in whole years from the founding year, or null when unknown. */
+function companyAgeYears(foundedYear, now) {
+  const year = Math.round(asNum(foundedYear))
+  if (year < 1900) return null
+  return Math.max(0, new Date(now).getFullYear() - year)
+}
+
+/** Monthly need estimate: 10% of the workforce on the worker line only. */
+function estimateMonthlyDemand(headcount, line) {
+  if (line !== '普工线') return null
+  return Math.round(Math.max(0, asNum(headcount)) * 0.1)
+}
+
+/** Score one product line against the document's weights and hard exclusions. */
+function demandLineScore(input, line, now) {
+  const headcount = Math.max(0, asNum(input.headcount))
+  const jobCount = Math.max(0, asNum(input.jobCount))
+  const publisherCount = Math.max(0, asNum(input.publisherCount))
+  const estimate = estimateMonthlyDemand(headcount, line)
+
+  let need = 0
+  if (input.newJobs7d) need += 5
+  if (input.statesHeadcount) need += 8
+  if (input.multiPlatform) need += 6
+  if (input.persists14) need += 7
+  if (publisherCount >= 3) need += 5
+  if (jobCount >= 3) need += 5
+  if (estimate !== null && estimate >= 20) need += 4
+  need = clamp(need, 0, 40)
+
+  let scale = 0
+  if (line === '普工线') {
+    scale += headcount >= 1000 ? 12 : headcount >= 500 ? 10 : headcount >= 300 ? 8 : headcount >= 100 ? 4 : 0
+    scale += estimate >= 100 ? 8 : estimate >= 50 ? 6 : estimate >= 30 ? 5 : estimate >= 10 ? 3 : 0
+    scale += input.stability === 'continuous' ? 5 : input.stability === 'intermittent' ? 3 : input.stability === 'occasional' ? 1 : 0
+  } else {
+    scale += headcount >= 200 ? 12 : headcount >= 100 ? 10 : headcount >= 50 ? 8 : headcount >= 30 ? 6 : 0
+    scale += jobCount >= 5 ? 8 : jobCount >= 3 ? 6 : jobCount >= 1 ? 3 : 0
+    scale += input.stability === 'longProject' ? 5 : input.stability === 'singleProject' ? 2 : 0
+  }
+  scale = clamp(scale, 0, 25)
+
+  let timing = 0
+  if (input.expansion.some(item => ['新建厂', '新投产', '扩产'].includes(item))) timing += 8
+  if (input.expansion.some(item => ['新园区', '整体搬迁'].includes(item))) timing += 6
+  if (input.expansion.some(item => ['新注册公司', '新设分子公司'].includes(item))) timing += 5
+  const month = new Date(now).getMonth() + 1
+  if ([3, 4, 5, 9, 10, 11].includes(month)) timing += 3
+  if (input.supplierIssue) timing += 8
+  if (input.competition === 'few') timing += 2
+  else if (input.competition === 'dense') timing -= 3
+  timing = clamp(timing, 0, 20)
+
+  const age = companyAgeYears(input.foundedYear, now)
+  const strongShareholder = ['大公司', '上市公司', '有其他控股实体'].includes(input.shareholder)
+  let payment = 0
+  if (age !== null) payment += age >= 8 ? 5 : age >= 3 ? 3 : 0
+  if (strongShareholder) payment += 5
+  else if (input.shareholder === '自然人单一股东') payment += 2
+  if (input.socialChange === 'growth') payment += 5
+  else if (input.socialChange === 'flat') payment += 3
+  else if (input.socialChange === 'decline') payment -= 3
+  const risks = input.judicial.filter(item => item !== '无')
+  payment -= risks.length * 5
+  if (input.industryTrend === 'up') payment += 3
+  else if (input.industryTrend === 'down') payment -= 2
+  payment = clamp(payment, -15, 15)
+
+  const redReasons = []
+  if (headcount > 0 && headcount < 10) redReasons.push('social')
+  if (risks.length > 0) redReasons.push('judicial')
+  if (line === '技工线' && age !== null && age < 3 && !strongShareholder) redReasons.push('tech')
+  if (input.lowestBid) redReasons.push('lowestBid')
+  const red = redReasons.length > 0
+  const total = clamp(need + scale + timing + payment, 0, 100)
+  const grade = red ? 'D' : total >= 75 ? 'A' : total >= 60 ? 'B' : total >= 45 ? 'C' : 'D'
+  return {
+    line,
+    need,
+    scale,
+    timing,
+    payment,
+    total,
+    grade,
+    red,
+    redReasons,
+    estimate,
+    age,
+    breakdown: { need, scale, timing, payment },
+  }
+}
+
+/** One-sentence entry strategy from current suppliers and town competition. */
+function demandAdvice(customer, input, primary) {
+  if (primary.red) return '红牌：先解决风险，暂不投入'
+  if (input.competition === 'dense') return '同行竞争密集：以技工/临时工差异化，不打价格战'
+  let advice = ''
+  const suppliers = input.suppliers
+  if (suppliers.includes('企业直招')) advice = '企业自己在招：以零风险试单切入'
+  else if (suppliers.includes('代招正式工')) advice = '现供应商在代招：比价 + 比到岗速度'
+  else if (suppliers.includes('同工同酬买社保')) advice = '已有同工同酬供应商：找离职率、到岗慢、结算纠纷的痛点'
+  else if (suppliers.includes('派遣临时工')) advice = '只有派遣临时工：以代招正式工/同工同酬买社保升级切入'
+  else advice = '先核实需求与决策人，约现场确认'
+  if (input.competition === 'few') advice += '；本地同行供给少，优先覆盖'
+  return advice
+}
+
+/**
+ * Full demand evaluation: both lines are scored when the customer is on both,
+ * and the higher-scoring line becomes the primary line.
+ */
+function demandEvaluation(customer, peers, now) {
+  const input = normalizeDemand(customer?.demand)
+  const inferred = effectiveProductLine(customer)
+  const lines = inferred === '双线' ? ['普工线', '技工线'] : [inferred]
+  const results = lines.map(line => demandLineScore(input, line, now))
+  results.sort((left, right) => (
+    right.total - left.total || (left.line === '普工线' ? -1 : 1)
+  ))
+  const primary = results[0]
+  const marginal = results.length > 1 ? results[1] : null
+  return {
+    input,
+    primaryLine: primary.line,
+    marginalLine: marginal === null ? null : marginal.line,
+    marginalScore: marginal === null ? null : marginal.total,
+    score: primary.total,
+    grade: primary.grade,
+    red: primary.red,
+    redReasons: primary.redReasons,
+    estimate: primary.estimate,
+    advice: demandAdvice(customer, input, primary),
+    breakdown: primary.breakdown,
+    age: primary.age,
+    lines: results,
+  }
+}
+/* ---- 34-compete.js ---- */
+/* Competition analysis between peers and the customer pool. */
+
+/** Parse a peer's 合作客户 text into factory names, one per line. */
+function parsePartnerCustomers(peer) {
+  const text = typeof peer?.partnerCustomers === 'string' ? peer.partnerCustomers : ''
+  const names = text.split(/[\n\r;；]+/).map(name => name.trim()).filter(Boolean)
+  const seen = new Set()
+  const result = []
+  for (const name of names) {
+    const key = normalizeCustomerKey(name)
+    if (key === '' || seen.has(key)) continue
+    seen.add(key)
+    result.push(name)
+  }
+  return result
+}
+
+/** Company names containing labor/HR words default to the peer pool. */
+function isSuspectedPeerName(name) {
+  const text = String(name ?? '')
+  return SUSPECT_PEER_KEYWORDS.some(keyword => text.includes(keyword))
+}
+
+/** Four-way peer relationship and one-sentence action from section 9. */
+function peerRelation(peer) {
+  const modes = Array.isArray(peer?.cooperationModes) ? peer.cooperationModes : []
+  const shortages = Array.isArray(peer?.shortages) ? peer.shortages : []
+  if (shortages.includes('无社保资质') || shortages.includes('只做临时工')) {
+    return { key: 'entry', label: '可切入', advice: '它对同工同酬/代招是弱项：直接切它的客户' }
+  }
+  if (modes.includes('同工同酬买社保') || modes.includes('代招正式工')) {
+    return { key: 'pure', label: '纯竞争', advice: '它也做同工同酬/代招：不打价格战，用技工线差异化' }
+  }
+  if (modes.includes('临时工派遣') && modes.includes('劳务外包')) {
+    return { key: 'reverse', label: '可合作（反向）', advice: '它有劳务外包客户但缺社保/正式工：把正式工订单转给它或分成' }
+  }
+  if (modes.includes('临时工派遣')) {
+    return { key: 'complement', label: '可合作（互补）', advice: '它做临时工为主：接它的临时工单，做二级供应商' }
+  }
+  return { key: 'entry', label: '可切入', advice: '先确认它服务的客户与短板，从其弱项直接切入' }
+}
+
+/** Compare one peer's partner factories against the active customer pool. */
+function peerOverlap(peer, customers) {
+  const active = (Array.isArray(customers) ? customers : []).filter(customer => !isDeleted(customer))
+  return parsePartnerCustomers(peer).map((name) => {
+    const key = normalizeCustomerKey(name)
+    const customer = active.find(candidate => normalizeCustomerKey(candidate.name) === key) ?? null
+    return {
+      name,
+      customerId: customer === null ? '' : customer.id,
+      stage: customer === null ? '' : customer.stage,
+      inPool: customer !== null,
+    }
+  })
+}
+
+/**
+ * Factories covered by peers, ordered by how many peers serve them. Rows
+ * backed by my customer pool show my stage; others are切入点.
+ */
+function competitionRows(peers, customers) {
+  const activePeers = (Array.isArray(peers) ? peers : []).filter(peer => !isDeleted(peer))
+  const activeCustomers = (Array.isArray(customers) ? customers : []).filter(customer => !isDeleted(customer))
+  const groups = new Map()
+  for (const peer of activePeers) {
+    for (const name of parsePartnerCustomers(peer)) {
+      const key = normalizeCustomerKey(name)
+      let group = groups.get(key)
+      if (group === undefined) {
+        const customer = activeCustomers.find(candidate => normalizeCustomerKey(candidate.name) === key) ?? null
+        group = {
+          key,
+          name,
+          peers: [],
+          customerId: customer === null ? '' : customer.id,
+          stage: customer === null ? '' : customer.stage,
+          inPool: customer !== null,
+        }
+        groups.set(key, group)
+      }
+      group.peers.push({ id: peer.id, companyName: peer.companyName })
+    }
+  }
+  return [...groups.values()].sort((left, right) => (
+    right.peers.length - left.peers.length
+    || (left.inPool === right.inPool ? 0 : left.inPool ? -1 : 1)
+    || left.name.localeCompare(right.name, 'zh-CN')
+  ))
+}
+
+/** Aggregate active customers' open-job counts by city and 镇区 for the map. */
+function customerMapData(customers) {
+  const groups = new Map()
+  for (const customer of Array.isArray(customers) ? customers : []) {
+    if (isDeleted(customer)) continue
+    const city = normalizeCityName(customer.city)
+    const region = normalizeRegionName(customer.district)
+    if (city === '' || region === '') continue
+    const key = city + '|' + region
+    let group = groups.get(key)
+    if (group === undefined) {
+      group = { key, city, region: customer.district, count: 0, jobCount: 0 }
+      groups.set(key, group)
+    }
+    group.count += 1
+    group.jobCount += Math.max(0, asNum(customer.demand?.jobCount))
+  }
+  return [...groups.values()]
 }
 /* ---- 40-css.js ---- */
 /* Component-local stylesheet, rendered inside the page and removed on unmount. */
@@ -2138,6 +3337,87 @@ a.hyc-btn { text-decoration: none; }
   background: color-mix(in srgb, var(--dsw-alias-brand-primary) 7%, transparent);
   border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 22%, transparent);
 }
+.hyc-peer-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.hyc-seg { display: inline-flex; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; overflow: hidden; }
+.hyc-seg-btn { height: 28px; padding: 0 11px; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12.5px; cursor: pointer; }
+.hyc-seg-btn[aria-pressed='true'] { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-layer-1)); color: var(--dsw-alias-brand-primary); }
+.hyc-peer-table td { vertical-align: top; }
+.hyc-peer-row { cursor: pointer; }
+.hyc-peer-row:hover td { background: var(--dsw-alias-bg-layer-2); }
+.hyc-peer-row:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }
+.hyc-peer-name { font-weight: 500; }
+.hyc-peer-grade { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11.5px; line-height: 18px; border: 1px solid transparent; white-space: nowrap; }
+.hyc-peer-grade--7 { background: #b91c1c; color: #ffffff; }
+.hyc-peer-grade--6 { background: #dc2626; color: #ffffff; }
+.hyc-peer-grade--5 { background: #ea580c; color: #ffffff; }
+.hyc-peer-grade--4 { background: #d97706; color: #ffffff; }
+.hyc-peer-grade--3 { background: #ca8a04; color: #ffffff; }
+.hyc-peer-grade--2 { background: #94a3b8; color: #ffffff; }
+.hyc-peer-grade--1 { background: #cbd5e1; color: #1f2937; }
+.hyc-peer-grade--0 { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); border-color: var(--dsw-alias-border-l1); }
+.hyc-peer-pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+.hyc-peer-map-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.hyc-peer-map-total { font-size: 13px; font-weight: 600; }
+.hyc-map-svg { width: 100%; height: auto; display: block; border-radius: 10px; background: var(--dsw-alias-bg-base); }
+.hyc-map-panel { fill: var(--dsw-alias-bg-layer-1); stroke: var(--dsw-alias-border-l1); }
+.hyc-map-city { fill: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 600; }
+.hyc-map-label { fill: var(--dsw-alias-label-secondary); font-size: 8.5px; }
+.hyc-map-bubble { cursor: pointer; }
+.hyc-map-bubble:focus-visible circle { stroke: var(--dsw-alias-brand-primary); stroke-width: 2; }
+.hyc-map-top { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.hyc-map-region { font-size: 13px; }
+.hyc-peer-toplist { display: flex; flex-direction: column; gap: 5px; }
+.hyc-peer-toprow { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 7px 9px; background: var(--dsw-alias-bg-layer-1); color: inherit; font: inherit; cursor: pointer; }
+.hyc-peer-toprow:hover { background: var(--dsw-alias-bg-layer-2); }
+.hyc-peer-toprow-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.hyc-peer-toprow-title { font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hyc-peer-toprow-meta { flex: none; }
+.hyc-peer-toprow-action { font-size: 11.5px; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hyc-peer-region { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 6%, var(--dsw-alias-bg-layer-1)); }
+.hyc-row-demand { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: 11.5px; }
+.hyc-row-wrap { display: flex; align-items: center; gap: 8px; padding: 0; border-radius: 10px; }
+.hyc-row-wrap .hyc-row { flex: 1; min-width: 0; }
+.hyc-row-wrap--selected { background: var(--dsw-alias-bg-layer-2); }
+.hyc-row-wrap--deleted { opacity: 0.75; }
+.hyc-row-check { flex: none; margin-left: 4px; }
+.hyc-row-restore { flex: none; padding-right: 6px; }
+.hyc-bulk, .hyc-peer-bulk { display: flex; align-items: center; gap: 6px; }
+.hyc-suspect-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; margin-bottom: 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 9%, transparent); color: var(--dsw-alias-state-warn-primary); font-size: 12.5px; }
+.hyc-peer-relation { margin: 8px 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); font-size: 12.5px; }
+.hyc-peer-relation-title { font-weight: 600; margin-bottom: 2px; }
+.hyc-peer-overlap { display: flex; flex-direction: column; gap: 6px; }
+.hyc-peer-overlap-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 6px 8px; border-radius: 7px; background: var(--dsw-alias-bg-layer-1); font-size: 12px; }
+.hyc-peer-overlap-name { font-weight: 500; }
+.hyc-peer-overlap-status { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hyc-competition-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.hyc-competition-row { padding: 9px 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 9px; background: var(--dsw-alias-bg-layer-2); }
+.hyc-competition-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.hyc-competition-name { font-weight: 600; font-size: 13px; }
+.hyc-competition-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 5px; font-size: 12px; }
+.hyc-map-density-note { margin: 4px 0 8px; padding: 7px 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.hyc-demand-card { padding: 12px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; background: var(--dsw-alias-bg-layer-2); }
+.hyc-demand-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.hyc-demand-score { display: flex; align-items: baseline; gap: 4px; }
+.hyc-demand-score-num { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hyc-demand-score-caption { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.hyc-demand-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+.hyc-demand-advice { flex: 1 1 240px; min-width: 0; font-size: 12.5px; color: var(--dsw-alias-label-secondary); }
+.hyc-demand-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.hyc-demand-breakdown { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px 12px; margin-top: 8px; }
+.hyc-demand-component { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 7px; background: var(--dsw-alias-bg-layer-1); font-size: 12px; }
+.hyc-demand-component-label { color: var(--dsw-alias-label-secondary); }
+.hyc-demand-component-value { font-variant-numeric: tabular-nums; font-weight: 500; }
+.hyc-demand-red { margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent); }
+.hyc-demand-red-title { font-size: 12.5px; font-weight: 600; color: var(--dsw-alias-state-error-primary); }
+.hyc-demand-red-list { margin: 4px 0 0; padding-left: 18px; color: var(--dsw-alias-state-error-primary); font-size: 12px; }
+.hyc-peer-phone-link { display: inline-block; margin: 0 0 4px; font-size: 12.5px; }
+.hyc-peer-samples { display: flex; flex-direction: column; gap: 4px; margin: 2px 0; }
+.hyc-peer-sample { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; width: 100%; padding: 5px 7px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; background: var(--dsw-alias-bg-layer-1); text-align: left; font-size: 12px; cursor: pointer; }
+.hyc-peer-sample-name { font-weight: 500; }
+.hyc-peer-sample-meta { color: var(--dsw-alias-label-secondary); font-size: 11.5px; }
+.hyc-peer-expiry { margin: 4px 0 8px; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; border: 1px solid transparent; }
+.hyc-peer-expiry--soon { color: var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, transparent); }
+.hyc-peer-expiry--expired { color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent); }
 .hyc-guide { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; font-size: 13px; color: var(--dsw-alias-label-secondary); line-height: 1.6; }
 .hyc-guide li::marker { color: var(--dsw-alias-brand-primary); }
 .hyc-import-result {
@@ -2525,26 +3805,49 @@ function customerScoreOf(customer, params) {
 /* ---------------------------------------------------------------- list */
 
 function CustomerRow(props) {
-  const { customer, score, alerts, tr } = props
+  const { customer, score, alerts, tr, demand } = props
   const high = alerts.filter(alert => alert.severity === 'high').length
   const tone = high > 0 ? 'error' : alerts.length > 0 ? 'warn' : 'idle'
-  return h('button', {
-    type: 'button',
-    className: 'hyc-row',
-    'aria-current': props.active === true ? 'true' : undefined,
-    onClick: () => props.onSelect(customer.id),
-  },
-  h('span', { className: 'hyc-row-main' },
-    h('span', { className: 'hyc-row-title' }, h('span', null, customer.name)),
-    h('span', { className: 'hyc-row-meta' },
-      h(Chip, { tone: STAGE_BY_ID[customer.stage]?.tone ?? 'idle' }, tr('stage.' + customer.stage)),
-      h('span', null, customer.city + (customer.district === '' ? '' : ' · ' + customer.district)),
-      h('span', null, tr('ledger.row.headcount', { n: customer.needHeadcount })),
-      contactSummary(customer, tr) === '' ? null : h('span', { className: 'hyc-nowrap' }, contactSummary(customer, tr)),
-      h('span', { className: 'hyc-nowrap' }, alerts.length === 0 ? tr('ledger.row.noWarnings') : tr('ledger.row.warnings', { n: alerts.length })))),
-  h('span', { className: 'hyc-row-side' },
-    h(ScoreBadge, { score: score.score, level: score.level }),
-    h(Chip, { tone }, tr('ledger.level.' + score.level))))
+  const deleted = isDeleted(customer)
+  return h('div', { className: 'hyc-row-wrap' + (props.selected === true ? ' hyc-row-wrap--selected' : '') + (deleted ? ' hyc-row-wrap--deleted' : '') },
+    h('input', {
+      type: 'checkbox',
+      className: 'hyc-row-check',
+      'aria-label': customer.name,
+      checked: props.selected === true,
+      disabled: deleted,
+      onChange: () => props.onToggleSelected(customer.id),
+    }),
+    h('button', {
+      type: 'button',
+      className: 'hyc-row',
+      'aria-current': props.active === true ? 'true' : undefined,
+      onClick: deleted ? undefined : () => props.onSelect(customer.id),
+    },
+    h('span', { className: 'hyc-row-main' },
+      h('span', { className: 'hyc-row-title' },
+        h('span', null, customer.name),
+        customer.pendingClassification ? h(Chip, { tone: 'warn' }, tr('customer.pendingTag')) : null,
+        customer.suspectedPeer ? h(Chip, { tone: 'error' }, tr('customer.suspectedTag')) : null),
+      h('span', { className: 'hyc-row-meta' },
+        h(Chip, { tone: STAGE_BY_ID[customer.stage]?.tone ?? 'idle' }, tr('stage.' + customer.stage)),
+        h('span', null, customer.city + (customer.district === '' ? '' : ' · ' + customer.district)),
+        h('span', null, tr('ledger.row.headcount', { n: customer.needHeadcount })),
+        contactSummary(customer, tr) === '' ? null : h('span', { className: 'hyc-nowrap' }, contactSummary(customer, tr)),
+        h('span', { className: 'hyc-nowrap' }, alerts.length === 0 ? tr('ledger.row.noWarnings') : tr('ledger.row.warnings', { n: alerts.length }))),
+      h('span', { className: 'hyc-row-demand' },
+        h(Chip, { tone: demandGradeTone(demand.grade) }, tr('demand.rowScore', { score: demand.score, grade: demand.grade })),
+        demand.red ? h(Chip, { tone: 'error' }, tr('demand.red')) : null,
+        h('span', { className: 'hyc-muted' }, demand.estimate === null
+          ? tr('demand.rowJobCount', { n: demand.input.jobCount })
+          : tr('demand.rowEstimate', { n: demand.estimate })))),
+    h('span', { className: 'hyc-row-side' },
+      h(ScoreBadge, { score: score.score, level: score.level }),
+      h(Chip, { tone }, tr('ledger.level.' + score.level)))),
+    deleted
+      ? h('span', { className: 'hyc-row-restore' },
+        h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onRestore(customer.id) }, tr('ledger.restore')))
+      : null)
 }
 
 function LedgerTab(props) {
@@ -2553,16 +3856,35 @@ function LedgerTab(props) {
   const [stageFilter, setStageFilter] = useState('all')
   const [alertOnly, setAlertOnly] = useState(false)
   const [sort, setSort] = useState('score')
+  const [demandGradeFilter, setDemandGradeFilter] = useState('all')
+  const [hideRed, setHideRed] = useState(false)
+  const [showDeleted, setShowDeleted] = useState(false)
+  const [classFilter, setClassFilter] = useState('all')
+  const [selectedIds, setSelectedIds] = useState([])
   const alertCounts = useMemo(() => {
     const counts = new Map()
     for (const alert of alerts) counts.set(alert.customerId, (counts.get(alert.customerId) ?? 0) + 1)
     return counts
   }, [alerts])
+  const demandMap = useMemo(() => {
+    const map = new Map()
+    for (const customer of db.customers) {
+      map.set(customer.id, demandEvaluation(customer, Array.isArray(db.peers) ? db.peers : [], now))
+    }
+    return map
+  }, [db.customers, db.peers, now])
   const query = search.trim().toLowerCase()
+  const suspectedCustomers = db.customers.filter(customer => !isDeleted(customer) && customer.suspectedPeer === true)
   const rows = useMemo(() => {
-    const filtered = db.customers.filter((customer) => {
+    const base = db.customers.filter(customer => (showDeleted ? isDeleted(customer) : !isDeleted(customer)))
+    const filtered = base.filter((customer) => {
       if (stageFilter !== 'all' && customer.stage !== stageFilter) return false
+      if (classFilter === 'pending' && customer.pendingClassification !== true) return false
+      if (classFilter === 'suspected' && customer.suspectedPeer !== true) return false
       if (alertOnly && !alertCounts.has(customer.id)) return false
+      const demand = demandMap.get(customer.id)
+      if (demandGradeFilter !== 'all' && demand !== undefined && demand.grade !== demandGradeFilter) return false
+      if (hideRed && demand !== undefined && demand.red) return false
       if (query === '') return true
       const haystack = [customer.name, customer.district, customer.industry, customer.contactName, customer.contactPhone]
         .join(' ').toLowerCase()
@@ -2579,11 +3901,24 @@ function LedgerTab(props) {
       return new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime()
     })
     return sorted
-  }, [db.customers, stageFilter, alertOnly, alertCounts, query, sort, scores])
+  }, [db.customers, stageFilter, alertOnly, alertCounts, query, sort, scores, demandMap, demandGradeFilter, hideRed, showDeleted, classFilter])
 
-  const selected = db.customers.find(customer => customer.id === selectedId) ?? null
+  const selected = showDeleted ? null : (db.customers.find(customer => customer.id === selectedId) ?? null)
+  const allVisibleSelected = rows.length > 0 && rows.every(customer => selectedIds.includes(customer.id))
+  const toggleSelected = (id) => setSelectedIds(current => (current.includes(id) ? current.filter(item => item !== id) : current.concat([id])))
+  const toggleAllVisible = (checked) => setSelectedIds(checked ? rows.map(customer => customer.id) : [])
+  const clearSelected = () => setSelectedIds([])
   return h('div', { className: 'hyc-ledger' },
     h('section', { 'aria-label': tr('tab.ledger') },
+      !showDeleted && suspectedCustomers.length > 0
+        ? h('div', { className: 'hyc-suspect-banner' },
+          h('span', null, tr('ledger.suspectedBanner', { n: suspectedCustomers.length })),
+          h(Btn, {
+            size: 'sm',
+            variant: 'primary',
+            onClick: () => { props.onTransferSuspected(suspectedCustomers.map(customer => customer.id)); clearSelected() },
+          }, tr('ledger.suspectedTransfer')))
+        : null,
       h('div', { className: 'hyc-toolbar' },
         h('div', { className: 'hyc-search' },
           h(TextInput, {
@@ -2611,11 +3946,74 @@ function LedgerTab(props) {
           options: [{ value: 'score', label: tr('ledger.sort.score') }, { value: 'recent', label: tr('ledger.sort.recent') }],
           onChange: setSort,
         }),
+        h(Select, {
+          value: demandGradeFilter,
+          ariaLabel: tr('demand.filterGrade'),
+          options: [
+            { value: 'all', label: tr('demand.filterGrade') },
+            { value: 'A', label: 'A' },
+            { value: 'B', label: 'B' },
+            { value: 'C', label: 'C' },
+            { value: 'D', label: 'D' },
+          ],
+          onChange: setDemandGradeFilter,
+        }),
         h('label', { className: 'hyc-checkline', style: { margin: '0 0 0 2px' } },
           h('input', { type: 'checkbox', checked: alertOnly, onChange: (event) => setAlertOnly(event.target.checked) }),
-          tr('ledger.alertOnly'))),
+          tr('ledger.alertOnly')),
+        h('label', { className: 'hyc-checkline', style: { margin: '0 0 0 2px' } },
+          h('input', { type: 'checkbox', checked: hideRed, onChange: (event) => setHideRed(event.target.checked) }),
+          tr('demand.hideRed')),
+        h(Select, {
+          value: classFilter,
+          ariaLabel: tr('ledger.classFilter'),
+          options: [
+            { value: 'all', label: tr('ledger.class.all') },
+            { value: 'pending', label: tr('ledger.class.pending') },
+            { value: 'suspected', label: tr('ledger.class.suspected') },
+          ],
+          onChange: setClassFilter,
+        }),
+        h('label', { className: 'hyc-checkline', style: { margin: '0 0 0 2px' } },
+          h('input', {
+            type: 'checkbox',
+            checked: showDeleted,
+            onChange: (event) => { setShowDeleted(event.target.checked); setSelectedIds([]) },
+          }),
+          tr('ledger.recycle'))),
       h('div', { className: 'hyc-list-label' },
-        h('span', null, tr('ledger.customers', { n: rows.length }))),
+        h('span', null, tr('ledger.customers', { n: rows.length })),
+        selectedIds.length === 0 ? null : h('span', { className: 'hyc-bulk' },
+          h('span', null, String(selectedIds.length)),
+          showDeleted
+            ? h(Btn, { size: 'sm', onClick: () => { props.onRestoreCustomers(selectedIds); clearSelected() } }, tr('ledger.bulkRestore', { n: selectedIds.length }))
+            : h(Btn, { size: 'sm', variant: 'danger', onClick: () => { props.onDeleteCustomers(selectedIds); clearSelected() } }, tr('ledger.bulkDelete', { n: selectedIds.length })),
+          h(Btn, { size: 'sm', variant: 'ghost', onClick: clearSelected }, tr('common.cancel')))),
+      rows.length === 0
+        ? h(EmptyState, {
+          title: showDeleted ? tr('ledger.recycleEmpty') : (db.customers.length === 0 ? tr('ledger.empty.title') : tr('common.none')),
+          text: showDeleted ? undefined : (db.customers.length === 0 ? tr('ledger.empty.body') : undefined),
+          action: showDeleted ? undefined : (db.customers.length === 0 ? h(Btn, { variant: 'primary', onClick: onNewCustomer }, tr('ledger.new')) : undefined),
+        })
+        : h('div', { className: 'hyc-list', role: 'list' },
+          h('label', { className: 'hyc-checkline' },
+            h('input', { type: 'checkbox', checked: allVisibleSelected, onChange: (event) => toggleAllVisible(event.target.checked) }),
+            tr('ledger.selectAll')),
+          rows.map(customer => h(CustomerRow, {
+            key: customer.id,
+            customer,
+            score: scores.get(customer.id) ?? scoreOf(customer, params),
+            demand: demandMap.get(customer.id) ?? demandEvaluation(customer, Array.isArray(db.peers) ? db.peers : [], now),
+            alerts: alerts.filter(alert => alert.customerId === customer.id),
+            tr,
+            now,
+            active: customer.id === selectedId,
+            selected: selectedIds.includes(customer.id),
+            onToggleSelected: toggleSelected,
+            onRestore: props.onRestoreCustomer,
+            onSelect,
+          })))),
+    h('section', { 'aria-label': selected === null ? '' : selected.name },
       rows.length === 0
         ? h(EmptyState, {
           title: db.customers.length === 0 ? tr('ledger.empty.title') : tr('common.none'),
@@ -2627,6 +4025,7 @@ function LedgerTab(props) {
             key: customer.id,
             customer,
             score: scores.get(customer.id) ?? scoreOf(customer, params),
+            demand: demandMap.get(customer.id) ?? demandEvaluation(customer, Array.isArray(db.peers) ? db.peers : [], now),
             alerts: alerts.filter(alert => alert.customerId === customer.id),
             tr,
             now,
@@ -2655,6 +4054,10 @@ function LedgerTab(props) {
           onDelete: props.onDelete,
           onQuickPaid: props.onQuickPaid,
           onMakePrimary: props.onMakePrimary,
+          onOpenPeers: props.onOpenPeers,
+          onTogglePending: props.onTogglePending,
+          onRequestDelete: props.onRequestDelete,
+          onRequestTransfer: props.onRequestTransfer,
         })))
 }
 
@@ -2677,10 +4080,17 @@ function CustomerDetail(props) {
           h(Chip, { tone: stage?.tone ?? 'idle' }, tr('stage.' + customer.stage)),
           h('span', null, tr('detail.since', { days: daysInStage })),
           h('span', null, tr('detail.createdAt', { day: fmtDay(new Date(customer.createdAt)) })),
-          h('span', null, followUp === null ? tr('detail.noLastContact') : tr('detail.lastContact', { day: fmtDay(new Date(followUp.at)) })))),
+          h('span', null, followUp === null ? tr('detail.noLastContact') : tr('detail.lastContact', { day: fmtDay(new Date(followUp.at)) })),
+          customer.pendingClassification ? h(Chip, { tone: 'warn' }, tr('customer.pendingTag')) : null,
+          customer.suspectedPeer ? h(Chip, { tone: 'error' }, tr('customer.suspectedTag')) : null)),
       h('div', { className: 'hyc-actions' },
         h(Btn, { onClick: () => props.onOpenForm({ kind: 'customer', customerId: customer.id }) }, tr('detail.editCustomer')),
         h(Btn, { onClick: () => props.onOpenForm({ kind: 'advance', customerId: customer.id }) }, tr('detail.advance')),
+        h(Btn, {
+          onClick: () => props.onTogglePending(customer.id, customer.pendingClassification !== true),
+        }, customer.pendingClassification ? tr('customer.pendingUnmark') : tr('customer.pendingMark')),
+        h(Btn, { onClick: () => props.onRequestTransfer(customer.id) }, tr('customer.transferPeer')),
+        h(Btn, { variant: 'danger', onClick: () => props.onRequestDelete(customer.id) }, tr('customer.delete')),
         h(Btn, { variant: 'primary', onClick: () => props.onOpenForm({ kind: 'followup', customerId: customer.id }) }, tr('detail.addFollowUp')))),
     h('div', { className: 'hyc-detail-tabs', role: 'tablist' },
       tabs.map((id) => h('button', {
@@ -2695,6 +4105,7 @@ function CustomerDetail(props) {
       ? h(OverviewPanel, {
         customer, score, alerts, db, params, tr, now, plays,
         onOpenForm: props.onOpenForm, onDelete: props.onDelete, onMakePrimary: props.onMakePrimary,
+        onOpenPeers: props.onOpenPeers,
       })
       : null,
     tab === 'followups' ? h(FollowUpsPanel, { customer, db, tr, onOpenForm: props.onOpenForm, onDelete: props.onDelete }) : null,
@@ -2725,6 +4136,13 @@ function OverviewPanel(props) {
           })))),
       h('div', { className: 'hyc-score-basis' }, relationBasisText(score, customer, tr))),
     h('hr', { className: 'hyc-divider' }),
+    h(DemandCard, {
+      customer,
+      evaluation: demandEvaluation(customer, Array.isArray(db.peers) ? db.peers : [], now),
+      tr,
+      onOpenForm,
+    }),
+    h('hr', { className: 'hyc-divider' }),
     h('div', { className: 'hyc-kv' },
       h(KV, { label: tr('fields.city') }, customer.city),
       h(KV, { label: tr('fields.district') }, customer.district === '' ? '—' : customer.district),
@@ -2743,6 +4161,14 @@ function OverviewPanel(props) {
       customer, tr,
       onOpenForm, onDelete: props.onDelete, onMakePrimary: props.onMakePrimary,
     }),
+    (() => {
+      const peerList = Array.isArray(db.peers) ? db.peers : []
+      const summary = peerRegionSummary(peerList, customer)
+      const nearby = peersOfCustomerRegion(peerList, customer).sort(comparePeersByGrade).slice(0, 3)
+      return summary === null ? null : h(PeerRegionLine, {
+        summary, tr, peers: nearby, onOpenPeers: props.onOpenPeers, onOpenForm: props.onOpenForm,
+      })
+    })(),
     h('hr', { className: 'hyc-divider' }),
     h('div', { className: 'hyc-card-head' },
       h('h3', { className: 'hyc-card-title' }, tr('detail.alerts.title')),
@@ -2882,6 +4308,47 @@ function TimelinePanel(props) {
 
 /* --------------------------------------------------------------- forms */
 
+function PeerRegionLine(props) {
+  const { summary, tr, peers } = props
+  const grades = summary.byGrade.map(entry => (
+    (entry.grade === '' ? tr('peers.grade.unrated') : entry.grade) + ' ' + entry.count
+  )).join(' / ')
+  return h('div', { className: 'hyc-peer-region' },
+    h('div', { className: 'hyc-card-head' },
+      h('h3', { className: 'hyc-card-title' }, tr('customer.peers.title'))),
+    h('p', { className: 'hyc-peer-region-summary' },
+      tr('customer.peers.summary', {
+        region: summary.region,
+        count: summary.count,
+        grades,
+      })),
+    summary.phoneCount > 0
+      ? h('button', {
+        type: 'button',
+        className: 'hyc-link hyc-peer-phone-link',
+        onClick: () => props.onOpenPeers({ city: summary.city, region: summary.region, phoneOnly: true }),
+      }, tr('customer.peers.phoneCount', { n: summary.phoneCount }))
+      : h('p', { className: 'hyc-field-hint', style: { margin: '2px 0 4px' } },
+        tr('customer.peers.phoneNone')),
+    Array.isArray(peers) && peers.length > 0
+      ? h('div', { className: 'hyc-peer-samples' },
+        h('p', { className: 'hyc-card-note', style: { margin: '2px 0 4px' } }, tr('customer.peers.sample')),
+        peers.map(peer => h('button', {
+          key: peer.id,
+          type: 'button',
+          className: 'hyc-peer-sample',
+          onClick: () => props.onOpenForm({ kind: 'peer', peerId: peer.id }),
+        },
+        h('span', { className: 'hyc-peer-sample-name' }, peer.companyName),
+        h('span', { className: 'hyc-peer-sample-meta' },
+          (peer.trades.length > 0 ? peer.trades.join('、') : '—')
+          + (peer.shortages.length > 0 ? ' · 短板：' + peer.shortages.join('、') : '')),
+        h(Chip, { tone: 'idle' }, peerRelation(peer).label))))
+      : null,
+    h('p', { className: 'hyc-card-note', style: { marginBottom: 0 } },
+      tr('customer.peers.' + summary.advice)))
+}
+
 function ContactsCard(props) {
   const { customer, tr } = props
   const contacts = Array.isArray(customer.contacts) ? customer.contacts : []
@@ -3010,8 +4477,9 @@ function ContactsEditor(props) {
   )))
   const setPrimary = index => change(contacts.map((contact, position) => ({ ...contact, isPrimary: position === index })))
   const removeAt = index => change(contacts.filter((contact, position) => position !== index))
+  const defaultRole = CONTACT_ROLES.includes(props.defaultRole) ? props.defaultRole : '其他'
   const add = () => change(contacts.concat([{
-    id: uid('ct'), name: '', title: '', role: '其他', phone: '', wechat: '',
+    id: uid('ct'), name: '', title: '', role: defaultRole, phone: '', wechat: '',
     level: 3, isPrimary: contacts.length === 0, note: '',
   }]))
   const levelOptions = [1, 2, 3, 4, 5].map(level => ({ value: String(level), label: tr('contact.levelValue', { level }) }))
@@ -3469,7 +4937,105 @@ function AdvanceForm(props) {
 const IMPORT_HEADERS = [
   '建议等级', '客户名称', '城市', '在招岗位数', '岗位类别', '在招岗位', '薪资区间(元/月)',
   '最近发布时间', '行业', '规模', '来源站点', '客户属性', '联系人', '电话', '岗位链接', '评分', '建议动作',
+  // Optional demand-evaluation columns; absent columns simply leave the fields blank.
+  '社保人数', '社保/在职人数', '在职人数', '成立年份', '产品线', '供应商类型', '股东背景',
+  '司法风险', '扩张信号', '写明招聘人数', '持续招聘14天', '多平台招聘', '发布主体数',
+  '近7天新岗位', '用工稳定性', '社保人数变化', '行业景气', '供应商出问题', '最低价中标',
+  '同行竞争强度',
 ]
+
+const DEMAND_LIST_ALIASES = {
+  suppliers: DEMAND_SUPPLIERS,
+  judicial: DEMAND_JUDICIAL,
+  expansion: DEMAND_EXPANSION,
+}
+
+function demandBool(value) {
+  const text = String(value ?? '').trim().toLowerCase()
+  if (['是', '有', 'true', '1', 'yes', 'y'].includes(text)) return true
+  if (['否', '无', 'false', '0', 'no', 'n'].includes(text)) return false
+  return undefined
+}
+
+function demandList(value, allowed) {
+  if (typeof value !== 'string' || value.trim() === '') return undefined
+  const items = value.split(/[,，、;；/|]+/).map(item => item.trim()).filter(Boolean)
+  const valid = items.filter(item => allowed.includes(item))
+  return valid.length > 0 ? [...new Set(valid)] : undefined
+}
+
+function demandNumber(value) {
+  if (value === undefined || String(value).trim() === '') return undefined
+  const match = /(\d+(?:\.\d+)?)/.exec(String(value).replace(/[,，]/g, ''))
+  if (match === null) return undefined
+  const number = Math.round(Number(match[1]))
+  return number > 0 ? number : undefined
+}
+
+/**
+ * Read the optional demand columns into a patch: only fields the sheet
+ * actually supplies are present, so a re-import never erases manual values.
+ */
+function demandPatchFromValues(values) {
+  const patch = {}
+  const headcountCell = ['社保人数', '社保/在职人数', '在职人数']
+    .map(name => values[name])
+    .find(value => value !== undefined && String(value).trim() !== '')
+  const headcount = demandNumber(headcountCell)
+  if (headcount !== undefined) patch.headcount = headcount
+  const foundedYear = demandNumber(values['成立年份'])
+  if (foundedYear !== undefined && foundedYear >= 1900) patch.foundedYear = foundedYear
+  const jobCount = demandNumber(values['在招岗位数'])
+  if (jobCount !== undefined) patch.jobCount = jobCount
+  const publisherCount = demandNumber(values['发布主体数'])
+  if (publisherCount !== undefined) patch.publisherCount = publisherCount
+  const productLine = String(values['产品线'] ?? '').trim()
+  if (['普工线', '技工线', '双线'].includes(productLine)) patch.productLine = productLine
+  else if (productLine === '普工') patch.productLine = '普工线'
+  else if (productLine === '技工') patch.productLine = '技工线'
+  const shareholder = String(values['股东背景'] ?? '').trim()
+  if (DEMAND_SHAREHOLDERS.includes(shareholder)) patch.shareholder = shareholder
+  const suppliers = demandList(values['供应商类型'], DEMAND_SUPPLIERS)
+  if (suppliers !== undefined) patch.suppliers = suppliers
+  const judicial = demandList(values['司法风险'], DEMAND_JUDICIAL)
+  if (judicial !== undefined) patch.judicial = judicial
+  const expansion = demandList(values['扩张信号'], DEMAND_EXPANSION)
+  if (expansion !== undefined) patch.expansion = expansion
+  const categories = [values['岗位类别'] ?? '', values['在招岗位'] ?? '']
+    .map(part => String(part).trim()).filter(Boolean).join(' ')
+  if (categories !== '') patch.jobCategories = categories
+  const booleans = {
+    statesHeadcount: '写明招聘人数',
+    persists14: '持续招聘14天',
+    multiPlatform: '多平台招聘',
+    newJobs7d: '近7天新岗位',
+    supplierIssue: '供应商出问题',
+    lowestBid: '最低价中标',
+  }
+  for (const [key, column] of Object.entries(booleans)) {
+    const parsed = demandBool(values[column])
+    if (parsed !== undefined) patch[key] = parsed
+  }
+  const stabilityText = String(values['用工稳定性'] ?? '').trim()
+  const stabilityMap = {
+    '连续6个月': 'continuous', '连续6个月有招聘': 'continuous', '连续': 'continuous',
+    '断续': 'intermittent', '偶发': 'occasional', '长期项目': 'longProject',
+    '多项目并行': 'longProject', '单项目': 'singleProject',
+  }
+  if (stabilityMap[stabilityText] !== undefined) patch.stability = stabilityMap[stabilityText]
+  const socialChangeText = String(values['社保人数变化'] ?? '').trim()
+  if (['增长', '上升'].includes(socialChangeText)) patch.socialChange = 'growth'
+  else if (socialChangeText === '持平') patch.socialChange = 'flat'
+  else if (['下降', '下降>20%'].includes(socialChangeText)) patch.socialChange = 'decline'
+  const trendText = String(values['行业景气'] ?? '').trim()
+  if (['上升', '上行', '向上'].includes(trendText)) patch.industryTrend = 'up'
+  else if (['下行', '下降'].includes(trendText)) patch.industryTrend = 'down'
+  const competitionText = String(values['同行竞争强度'] ?? '').trim()
+  const competitionMap = { '无': 'none', '少': 'few', '多': 'many', '密集': 'dense' }
+  if (competitionMap[competitionText] !== undefined) patch.competition = competitionMap[competitionText]
+  else if (['none', 'few', 'many', 'dense'].includes(competitionText)) patch.competition = competitionText
+  return patch
+}
 
 /** Note lines written for imported lead-pool columns, in display order. */
 const IMPORT_NOTE_FIELDS = [
@@ -3614,6 +5180,7 @@ function draftFromLeadPool(values) {
   const draft = blankCustomer()
   const value = name => String(values[name] ?? '').trim()
   draft.name = value('客户名称')
+  draft.suspectedPeer = isSuspectedPeerName(draft.name)
   const city = value('城市')
   const cityBase = city.endsWith('市') ? city.slice(0, -1) : city
   draft.city = CITIES.includes(cityBase) ? cityBase : '其他'
@@ -3645,6 +5212,8 @@ function draftFromLeadPool(values) {
     for (const dim of DIMS) draft.scores[dim] = grade.score
   }
   draft.note = buildLeadPoolNote(values, grade === null ? null : grade.grade)
+  const demandPatch = demandPatchFromValues(values)
+  draft.demand = { ...defaultDemand(), ...demandPatch }
   return draft
 }
 
@@ -3657,6 +5226,7 @@ function importCandidateOf(row) {
     draft,
     scoreSeed: grade === null ? null : grade.score,
     noteBlock: draft.note,
+    demandPatch: demandPatchFromValues(row.values),
   }
 }
 
@@ -3746,6 +5316,7 @@ function ImportDialog(props) {
   },
   h('p', { className: 'hyc-card-note' }, tr('import.hint')),
   h('p', { className: 'hyc-field-hint', style: { marginBottom: 10 } }, tr('import.headerHint')),
+  h('p', { className: 'hyc-field-hint', style: { marginBottom: 10 } }, tr('import.demandHint')),
   h(Field, { label: tr('import.file') },
     h('input', {
       className: 'hyc-input',
@@ -4221,6 +5792,1042 @@ function SettingsTab(props) {
     h(Card, { title: tr('settings.storage') },
       h('p', { className: 'hyc-card-note', style: { marginBottom: 0 } }, tr('settings.storage.hint'))))
 }
+/* ---- 62-peers.js ---- */
+/* Peer (competitor / subcontract partner) ledger: list, import and edit. */
+
+const PEER_HEADERS = [
+  '城市', '区域', '公司名称', '等级', '风险标记', '统一社会信用代码', '许可证编号', '备案编号',
+  '地址', '法定代表人', '联系人', '联系电话', '联系方式', '服务范围', '失效日期', '来源文件',
+]
+const PEER_HEADER_LOOKUP = new Map(PEER_HEADERS.map(header => [headerKey(header), header]))
+const PEER_PAGE_SIZE = 50
+
+function peerGradeLabel(peer, tr) {
+  return peer.grade === '' ? tr('peers.grade.unrated') : peer.grade
+}
+
+function peerQualityLabel(quality, tr) {
+  return quality > 0 ? '★'.repeat(quality) : tr('peers.quality.unrated')
+}
+
+function peerTradesLabel(peer) {
+  return Array.isArray(peer.trades) && peer.trades.length > 0 ? peer.trades.join('、') : '—'
+}
+
+/** "卢蔚 13025704991" | phone | name | — */
+function peerContactText(peer) {
+  const name = String(peer.contactName ?? '').trim()
+  const phone = String(peer.phone ?? '').trim() || String(peer.contactInfo ?? '').trim()
+  if (name !== '' && phone !== '') return name + ' ' + phone
+  return name !== '' ? name : (phone !== '' ? phone : '—')
+}
+
+function peerGradeChip(peer, tr) {
+  const rank = peerGradeRank(peer.grade)
+  return h('span', { className: 'hyc-peer-grade hyc-peer-grade--' + rank }, peer.grade === '' ? tr('peers.grade.unrated') : peer.grade)
+}
+
+/** Parse the government-list CSV, matching columns by name. */
+function parsePeerCsv(text) {
+  const rows = parseCsvText(text)
+  if (rows.length === 0) return { rows: [], error: null }
+  const mapped = rows[0].map(cell => PEER_HEADER_LOOKUP.get(headerKey(cell)) ?? null)
+  if (!mapped.includes('公司名称')) return { rows: [], error: 'nameHeader' }
+  const data = rows.slice(1).map((cells, index) => {
+    const values = {}
+    mapped.forEach((name, column) => {
+      if (name === null || values[name] !== undefined) return
+      values[name] = String(cells[column] ?? '').trim()
+    })
+    return {
+      line: index + 2,
+      peer: (() => {
+        const contactInfo = values['联系方式'] ?? ''
+        return {
+          city: values['城市'] ?? '',
+          region: values['区域'] ?? '',
+          companyName: values['公司名称'] ?? '',
+          grade: values['等级'] ?? '',
+          riskFlag: values['风险标记'] ?? '',
+          creditCode: values['统一社会信用代码'] ?? '',
+          licenseNo: values['许可证编号'] ?? '',
+          recordNo: values['备案编号'] ?? '',
+          address: values['地址'] ?? '',
+          legalRep: values['法定代表人'] ?? '',
+          contactName: values['联系人'] ?? '',
+          phone: (values['联系电话'] ?? '') !== '' ? values['联系电话'] : contactInfo,
+          contactInfo,
+          serviceScope: values['服务范围'] ?? '',
+          expiryDate: values['失效日期'] ?? '',
+          sourceFile: values['来源文件'] ?? '',
+        }
+      })(),
+    }
+  })
+  return { rows: data, error: null }
+}
+
+function PeerImportDialog(props) {
+  const { tr } = props
+  const [text, setText] = useState('')
+  const [fileName, setFileName] = useState('')
+  const [error, setError] = useState('')
+  const [result, setResult] = useState(null)
+  const parsed = useMemo(() => parsePeerCsv(text), [text])
+
+  const onFile = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file === undefined) return
+    if (file.size > 15 * 1024 * 1024) { setError(tr('peers.import.fileTooLarge')); return }
+    setFileName(file.name ?? '')
+    setError('')
+    setResult(null)
+    try {
+      setText(await readFileText(file))
+    } catch (readError) {
+      setError(tr('peers.import.fileError'))
+    }
+  }
+  const changeText = (value) => {
+    setText(value)
+    setResult(null)
+    setError('')
+  }
+  const submit = () => {
+    if (text.trim() === '') { setError(tr('peers.import.empty')); return }
+    if (parsed.error === 'nameHeader') { setError(tr('peers.import.nameHeader')); return }
+    if (parsed.rows.length === 0) { setError(tr('peers.import.empty')); return }
+    setResult(props.onImport(parsed.rows))
+    setError('')
+  }
+  return h(Modal, {
+    open: true,
+    wide: true,
+    title: tr('peers.import.title'),
+    closeLabel: tr('common.close'),
+    onClose: props.onClose,
+    footer: [
+      h(Btn, { key: 'close', variant: 'ghost', onClick: props.onClose }, tr('common.close')),
+      h(Btn, {
+        key: 'import',
+        variant: 'primary',
+        disabled: parsed.rows.length === 0,
+        onClick: submit,
+      }, tr('peers.import.submit')),
+    ],
+  },
+  h('p', { className: 'hyc-card-note' }, tr('peers.import.hint')),
+  h('p', { className: 'hyc-field-hint', style: { marginBottom: 10 } }, tr('peers.import.headerHint')),
+  h(Field, { label: tr('peers.import.file') },
+    h('input', {
+      className: 'hyc-input',
+      type: 'file',
+      accept: '.csv,text/csv',
+      'aria-label': tr('peers.import.file'),
+      onChange: onFile,
+    }),
+    fileName === '' ? null : h('span', { className: 'hyc-field-hint' }, tr('import.fileLoaded', { name: fileName }))),
+  h(Field, { label: tr('peers.import.text') },
+    h(TextArea, {
+      value: text,
+      rows: 8,
+      placeholder: '城市,区域,公司名称,等级,风险标记,统一社会信用代码,许可证编号,地址,法定代表人,联系方式,来源文件',
+      onChange: changeText,
+    })),
+  text.trim() === ''
+    ? null
+    : h('p', { className: parsed.error === null ? 'hyc-field-hint' : 'hyc-error' },
+      parsed.error === 'nameHeader' ? tr('peers.import.nameHeader') : tr('peers.import.parsed', { rows: parsed.rows.length })),
+  error === '' ? null : h('p', { className: 'hyc-error' }, error),
+  result === null
+    ? null
+    : h('div', { className: 'hyc-import-result' },
+      h('div', { className: 'hyc-import-count' }, tr('peers.import.result', {
+        added: result.added, updated: result.updated, skipped: result.skipped.length,
+      })),
+      result.skipped.length === 0
+        ? null
+        : h('ul', { className: 'hyc-import-skips' }, result.skipped.slice(0, 100).map(item => h('li', {
+          key: item.line + ':' + item.name,
+        }, tr('import.skippedLine', {
+          row: item.line,
+          name: item.name === '' ? '—' : item.name,
+          reason: tr('peers.import.reason.' + item.reason),
+        }))))))
+}
+
+function PeerForm(props) {
+  const { tr, peer } = props
+  const customers = Array.isArray(props.customers) ? props.customers : []
+  const [draft, setDraft] = useState(() => ({
+    trades: Array.isArray(peer.trades) ? peer.trades.slice() : [],
+    supplyScale: peer.supplyScale,
+    quality: peer.quality,
+    partnerCustomers: peer.partnerCustomers,
+    ownStaff: peer.ownStaff,
+    dispatchableStaff: peer.dispatchableStaff,
+    shortages: Array.isArray(peer.shortages) ? peer.shortages.slice() : [],
+    cooperationModes: Array.isArray(peer.cooperationModes) ? peer.cooperationModes.slice() : [],
+    contacts: (Array.isArray(peer.contacts) ? peer.contacts : []).map(contact => ({ ...contact })),
+    note: peer.note,
+    pendingClassification: peer.pendingClassification === true,
+  }))
+  const update = patch => setDraft(current => ({ ...current, ...patch }))
+  const toggleTrade = (trade, checked) => setDraft((current) => {
+    const set = new Set(current.trades)
+    if (checked) set.add(trade)
+    else set.delete(trade)
+    return { ...current, trades: Array.from(set) }
+  })
+  const toggleList = (key, value, checked) => setDraft((current) => {
+    const list = checked ? current[key].concat([value]) : current[key].filter(item => item !== value)
+    return { ...current, [key]: [...new Set(list)] }
+  })
+  const relation = peerRelation({ ...peer, shortages: draft.shortages, cooperationModes: draft.cooperationModes })
+  const overlaps = peerOverlap({ ...peer, partnerCustomers: draft.partnerCustomers }, customers)
+  const qualityOptions = [{ value: '0', label: tr('peers.quality.unrated') }].concat(
+    [1, 2, 3, 4, 5].map(value => ({ value: String(value), label: '★'.repeat(value) + ' ' + value })),
+  )
+  const footer = []
+  if (typeof props.onDelete === 'function') {
+    footer.push(h(Btn, { key: 'delete', variant: 'danger', onClick: () => props.onDelete(peer.id) }, tr('peers.action.delete')))
+  }
+  if (typeof props.onTransfer === 'function') {
+    footer.push(h(Btn, { key: 'transfer', variant: 'ghost', onClick: () => props.onTransfer(peer.id) }, tr('peers.action.transfer')))
+  }
+  footer.push(h(Btn, { key: 'cancel', variant: 'ghost', onClick: props.onClose }, tr('common.cancel')))
+  footer.push(h(Btn, { key: 'save', variant: 'primary', onClick: () => props.onSubmit(draft) }, tr('common.save')))
+  return h(Modal, {
+    open: true,
+    wide: true,
+    title: tr('peers.detail.title'),
+    closeLabel: tr('common.close'),
+    onClose: props.onClose,
+    footer,
+  },
+  h('div', { className: 'hyc-form-section' }, tr('peers.detail.gov')),
+  h('div', { className: 'hyc-kv' },
+    h(KV, { label: tr('peers.detail.company'), full: true }, peer.companyName),
+    h(KV, { label: tr('peers.detail.city') }, peer.city === '' ? '—' : peer.city),
+    h(KV, { label: tr('peers.detail.region') }, peer.region === '' ? '—' : peer.region),
+    h(KV, { label: tr('peers.detail.grade') }, peerGradeLabel(peer, tr)),
+    h(KV, { label: tr('peers.detail.risk') }, peer.riskFlag === '' ? tr('peers.risk.noneTag') : peer.riskFlag),
+    h(KV, { label: tr('peers.detail.credit'), full: true }, peer.creditCode === '' ? '—' : peer.creditCode),
+    h(KV, { label: tr('peers.detail.license') }, peer.licenseNo === '' ? '—' : peer.licenseNo),
+    h(KV, { label: tr('peers.detail.address'), full: true }, peer.address === '' ? '—' : peer.address),
+    h(KV, { label: tr('peers.detail.legalRep') }, peer.legalRep === '' ? '—' : peer.legalRep),
+    h(KV, { label: tr('peers.detail.contactName') }, peer.contactName === '' ? '—' : peer.contactName),
+    h(KV, { label: tr('peers.detail.phone') }, peer.phone === '' ? '—' : peer.phone),
+    h(KV, { label: tr('peers.detail.contact') }, peer.contactInfo === '' ? '—' : peer.contactInfo),
+    h(KV, { label: tr('peers.detail.recordNo') }, peer.recordNo === '' ? '—' : peer.recordNo),
+    h(KV, { label: tr('peers.detail.expiry') }, peer.expiryDate === '' ? '—' : peer.expiryDate),
+    h(KV, { label: tr('peers.detail.serviceScope'), full: true }, peer.serviceScope === '' ? '—' : peer.serviceScope),
+    h(KV, { label: tr('peers.detail.source'), full: true }, peer.sourceFile === '' ? '—' : peer.sourceFile)),
+  (() => {
+    const expiry = peerExpiryInfo(peer, Date.now())
+    if (expiry === null || expiry.level === 'later') return null
+    return h('p', { className: 'hyc-peer-expiry hyc-peer-expiry--' + expiry.level },
+      expiry.level === 'expired'
+        ? tr('peers.expiry.expired', { days: Math.abs(expiry.days) })
+        : tr('peers.expiry.soon', { days: expiry.days }))
+  })(),
+  h('p', { className: 'hyc-field-hint', style: { margin: '4px 0 10px' } }, tr('peers.detail.readonly')),
+  h('div', { className: 'hyc-form-section' }, tr('peers.detail.manual')),
+  h(Field, { label: tr('peers.field.trades') },
+    h('div', null, PEER_TRADES.map(trade => h('label', { key: trade, className: 'hyc-checkline' },
+      h('input', {
+        type: 'checkbox',
+        checked: draft.trades.includes(trade),
+        onChange: event => toggleTrade(trade, event.target.checked),
+      }),
+      trade)))),
+  h('div', { className: 'hyc-form-grid' },
+    h(Field, { label: tr('peers.field.ownStaff') },
+      h(NumberInput, { value: draft.ownStaff, onChange: value => update({ ownStaff: value }) })),
+    h(Field, { label: tr('peers.field.dispatchable') },
+      h(NumberInput, { value: draft.dispatchableStaff, onChange: value => update({ dispatchableStaff: value }) })),
+    h(Field, { label: tr('peers.field.quality') },
+      h(Select, {
+        value: String(draft.quality),
+        options: qualityOptions,
+        onChange: value => update({ quality: asNum(value) }),
+      })),
+    h(Field, { label: tr('peers.field.supplyScale') },
+      h(NumberInput, { value: draft.supplyScale, onChange: value => update({ supplyScale: value }) }))),
+  h(Field, { label: tr('peers.field.shortages') },
+    h('div', null, PEER_SHORTAGES.map(value => h('label', { key: value, className: 'hyc-checkline' },
+      h('input', {
+        type: 'checkbox',
+        checked: draft.shortages.includes(value),
+        onChange: event => toggleList('shortages', value, event.target.checked),
+      }),
+      value)))),
+  h(Field, { label: tr('peers.field.modes') },
+    h('div', null, PEER_MODES.map(value => h('label', { key: value, className: 'hyc-checkline' },
+      h('input', {
+        type: 'checkbox',
+        checked: draft.cooperationModes.includes(value),
+        onChange: event => toggleList('cooperationModes', value, event.target.checked),
+      }),
+      value)))),
+  h(Field, { label: tr('peers.field.partnerCustomers') },
+    h(TextArea, { value: draft.partnerCustomers, rows: 4, onChange: value => update({ partnerCustomers: value }) })),
+  h('div', { className: 'hyc-peer-relation' },
+    h('div', { className: 'hyc-peer-relation-title' }, tr('peers.relation.title')),
+    h('div', null, tr('peers.relation.line', { label: relation.label, advice: relation.advice }))),
+  h('div', { className: 'hyc-form-section' }, tr('peers.overlap.title')),
+  overlaps.length === 0
+    ? h('p', { className: 'hyc-field-hint' }, tr('peers.overlap.empty'))
+    : h('div', { className: 'hyc-peer-overlap' }, overlaps.map(item => h('div', { key: item.name, className: 'hyc-peer-overlap-row' },
+      h('span', { className: 'hyc-peer-overlap-name' }, item.name),
+      item.inPool
+        ? h('span', { className: 'hyc-peer-overlap-status' },
+          h(Chip, { tone: 'warn' }, tr('peers.overlap.inPool')),
+          h('span', { className: 'hyc-muted' }, tr('peers.overlap.stage', { stage: tr('stage.' + item.stage) })))
+        : h('span', { className: 'hyc-peer-overlap-status' },
+          h(Chip, { tone: 'success' }, tr('peers.overlap.entry')),
+          h(Btn, { size: 'sm', onClick: () => props.onCreateLead(item.name) }, tr('peers.overlap.create')))))),
+  h('div', { className: 'hyc-form-section' }, tr('peers.field.contacts')),
+  h(ContactsEditor, {
+    tr,
+    defaultRole: '执行对接',
+    contacts: draft.contacts,
+    onChange: contacts => update({ contacts }),
+  }),
+  h(Field, { label: tr('peers.field.note') },
+    h(TextArea, { value: draft.note, rows: 2, onChange: value => update({ note: value }) })),
+  h(CheckLine, {
+    label: tr('peers.field.pending'),
+    checked: draft.pendingClassification === true,
+    onChange: value => update({ pendingClassification: value }),
+  }))
+}
+
+function CompetitionPanel(props) {
+  const { peers, customers, tr } = props
+  const rows = competitionRows(peers, customers)
+  if (rows.length === 0) {
+    return h(Card, { title: tr('peers.competition.title') },
+      h(EmptyState, { inline: true, text: tr('peers.competition.empty') }))
+  }
+  return h('div', null,
+    h('div', { className: 'hyc-peer-head' },
+      h('div', null,
+        h('h2', { className: 'hyc-card-title' }, tr('peers.competition.title')),
+        h('p', { className: 'hyc-card-note', style: { margin: '2px 0 0' } }, tr('peers.competition.hint')))),
+    h('div', { className: 'hyc-competition-list' }, rows.map(row => h('div', {
+      key: row.key,
+      className: 'hyc-competition-row',
+    },
+    h('div', { className: 'hyc-competition-head' },
+      h('span', { className: 'hyc-competition-name' }, row.name),
+      h(Chip, { tone: 'warn' }, tr('peers.competition.coverage', { n: row.peers.length })),
+      row.inPool
+        ? h(Chip, { tone: 'brand' }, tr('peers.competition.inPool'))
+        : h(Chip, { tone: 'success' }, tr('peers.competition.entry'))),
+    h('div', { className: 'hyc-competition-meta' },
+      row.inPool
+        ? h('span', { className: 'hyc-muted' }, tr('peers.competition.stage', { stage: tr('stage.' + row.stage) }))
+        : h(Btn, { size: 'sm', onClick: () => props.onCreateLead(row.name) }, tr('peers.overlap.create')),
+      h('span', { className: 'hyc-muted' }, tr('peers.competition.peers') + '：'),
+      row.peers.map(peer => h('button', {
+        key: peer.id,
+        type: 'button',
+        className: 'hyc-link',
+        onClick: () => props.onOpenPeer(peer.id),
+      }, peer.companyName)))))))
+}
+
+function PeersTab(props) {
+  const { db, tr, onOpenPeer, onOpenImport } = props
+  const allPeers = Array.isArray(db.peers) ? db.peers : []
+  const customers = Array.isArray(db.customers) ? db.customers : []
+  const [view, setView] = useState('list')
+  const [search, setSearch] = useState('')
+  const [cityFilter, setCityFilter] = useState('all')
+  const [regionFilter, setRegionFilter] = useState('all')
+  const [gradeFilter, setGradeFilter] = useState('all')
+  const [tradeFilter, setTradeFilter] = useState('all')
+  const [riskFilter, setRiskFilter] = useState('all')
+  const [phoneOnly, setPhoneOnly] = useState(false)
+  const [pendingOnly, setPendingOnly] = useState(false)
+  const [showDeleted, setShowDeleted] = useState(false)
+  const [selected, setSelected] = useState([])
+  const [page, setPage] = useState(0)
+  const focus = props.focus
+  useEffect(() => {
+    if (focus === null || focus === undefined || focus.seq === undefined) return
+    setView('list')
+    setCityFilter(focus.city ?? 'all')
+    setRegionFilter(focus.region ?? 'all')
+    setPhoneOnly(focus.phoneOnly === true)
+    setSearch('')
+    setPage(0)
+  }, [focus?.seq])
+
+  const activePeers = allPeers.filter(peer => !isDeleted(peer))
+  const basePeers = showDeleted
+    ? allPeers.filter(peer => isDeleted(peer))
+    : activePeers
+
+  const regions = useMemo(() => {
+    const set = new Set()
+    for (const peer of basePeers) {
+      if (cityFilter !== 'all' && peer.city !== cityFilter) continue
+      if (peer.region !== '') set.add(peer.region)
+    }
+    return [...set].sort((left, right) => left.localeCompare(right, 'zh-CN'))
+  }, [basePeers, cityFilter])
+
+  const query = search.trim().toLowerCase()
+  const filtered = useMemo(() => {
+    const rows = sortPeersByGrade(basePeers).filter((peer) => {
+      if (cityFilter !== 'all' && peer.city !== cityFilter) return false
+      if (regionFilter !== 'all' && peer.region !== regionFilter) return false
+      if (gradeFilter === 'unrated' && peer.grade !== '') return false
+      if (gradeFilter !== 'all' && gradeFilter !== 'unrated' && peer.grade !== gradeFilter) return false
+      if (tradeFilter !== 'all' && !peer.trades.includes(tradeFilter)) return false
+      if (riskFilter === 'has' && peer.riskFlag === '') return false
+      if (riskFilter === 'none' && peer.riskFlag !== '') return false
+      if (phoneOnly && !hasPeerPhone(peer)) return false
+      if (pendingOnly && peer.pendingClassification !== true) return false
+      if (query === '') return true
+      const haystack = [peer.companyName, peer.legalRep, peer.contactInfo, peer.address, peer.trades.join(' ')]
+        .join(' ').toLowerCase()
+      return haystack.includes(query)
+    })
+    return rows
+  }, [basePeers, cityFilter, regionFilter, gradeFilter, tradeFilter, riskFilter, phoneOnly, pendingOnly, query])
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PEER_PAGE_SIZE))
+  const currentPage = Math.min(page, pages - 1)
+  const pageRows = filtered.slice(currentPage * PEER_PAGE_SIZE, currentPage * PEER_PAGE_SIZE + PEER_PAGE_SIZE)
+  const resetPage = () => setPage(0)
+  const updateFilter = (setter, value) => { setter(value); resetPage() }
+  const allPageSelected = pageRows.length > 0 && pageRows.every(peer => selected.includes(peer.id))
+  const toggleSelect = (id) => setSelected(current => (current.includes(id) ? current.filter(item => item !== id) : current.concat([id])))
+  const toggleSelectPage = (checked) => {
+    const ids = pageRows.map(peer => peer.id)
+    setSelected(current => checked ? [...new Set(current.concat(ids))] : current.filter(id => !ids.includes(id)))
+  }
+  const clearSelection = () => setSelected([])
+  const deleteSelected = () => { props.onDeletePeers(selected); clearSelection() }
+  const restoreSelected = () => { props.onRestorePeers(selected); clearSelection() }
+
+  const gradeOptions = [{ value: 'all', label: tr('peers.grade.all') }]
+    .concat(PEER_GRADES.map(grade => ({ value: grade, label: grade })))
+    .concat([{ value: 'unrated', label: tr('peers.grade.unrated') }])
+  const cityOptions = [{ value: 'all', label: tr('common.all') }, { value: '东莞', label: '东莞' }, { value: '惠州', label: '惠州' }]
+  const regionOptions = [{ value: 'all', label: tr('common.all') }].concat(regions.map(region => ({ value: region, label: region })))
+  const gradeCounts = useMemo(() => {
+    const counts = { total: activePeers.length }
+    for (const grade of PEER_GRADES) counts[grade] = 0
+    counts.unrated = 0
+    for (const peer of activePeers) {
+      if (peer.grade === '') counts.unrated += 1
+      else counts[peer.grade] += 1
+    }
+    return counts
+  }, [activePeers])
+
+  if (allPeers.length === 0) {
+    return h(Card, { title: tr('peers.title') },
+      h(EmptyState, {
+        title: tr('peers.empty.title'),
+        text: tr('peers.empty.body'),
+        action: h(Btn, { variant: 'primary', onClick: onOpenImport }, tr('peers.empty.import')),
+      }))
+  }
+
+  return h('div', { className: 'hyc-peers' },
+    h('div', { className: 'hyc-peer-head' },
+      h('div', null,
+        h('h2', { className: 'hyc-card-title' }, tr('peers.title')),
+        h('p', { className: 'hyc-card-note', style: { margin: '2px 0 0' } },
+          tr('peers.count', { n: activePeers.length }) + ' · '
+          + PEER_GRADES.map(grade => grade + ' ' + gradeCounts[grade]).join(' / ')
+          + ' / ' + tr('peers.grade.unrated') + ' ' + gradeCounts.unrated)),
+      h('div', { className: 'hyc-actions' },
+        h('div', { className: 'hyc-seg', role: 'group', 'aria-label': tr('peers.title') },
+          h('button', {
+            type: 'button', className: 'hyc-seg-btn', 'aria-pressed': view === 'list' ? 'true' : 'false',
+            onClick: () => setView('list'),
+          }, tr('peers.list.view')),
+          h('button', {
+            type: 'button', className: 'hyc-seg-btn', 'aria-pressed': view === 'map' ? 'true' : 'false',
+            onClick: () => setView('map'),
+          }, tr('peers.map.view')),
+          h('button', {
+            type: 'button', className: 'hyc-seg-btn', 'aria-pressed': view === 'compete' ? 'true' : 'false',
+            onClick: () => setView('compete'),
+          }, tr('peers.competition.view'))),
+        h(Btn, { variant: 'primary', onClick: onOpenImport }, tr('peers.import')))),
+    view === 'list'
+      ? h('div', null,
+        h('div', { className: 'hyc-toolbar' },
+          h('div', { className: 'hyc-search' },
+            h(TextInput, {
+              type: 'search', value: search, placeholder: tr('peers.search'), ariaLabel: tr('peers.search'),
+              onChange: value => { setSearch(value); resetPage() },
+            })),
+          h(Select, {
+            value: cityFilter, ariaLabel: tr('peers.col.city'), options: cityOptions,
+            onChange: value => { setCityFilter(value); setRegionFilter('all'); setPage(0) },
+          }),
+          h(Select, { value: regionFilter, ariaLabel: tr('peers.col.region'), options: regionOptions, onChange: value => updateFilter(setRegionFilter, value) }),
+          h(Select, { value: gradeFilter, ariaLabel: tr('peers.col.grade'), options: gradeOptions, onChange: value => updateFilter(setGradeFilter, value) }),
+          h(Select, {
+            value: tradeFilter, ariaLabel: tr('peers.col.trades'),
+            options: [{ value: 'all', label: tr('common.all') }].concat(PEER_TRADES.map(trade => ({ value: trade, label: trade }))),
+            onChange: value => updateFilter(setTradeFilter, value),
+          }),
+          h(Select, {
+            value: riskFilter, ariaLabel: tr('peers.col.risk'),
+            options: [
+              { value: 'all', label: tr('common.all') },
+              { value: 'has', label: tr('peers.risk.has') },
+              { value: 'none', label: tr('peers.risk.none') },
+            ],
+            onChange: value => updateFilter(setRiskFilter, value),
+          }),
+          h('label', { className: 'hyc-checkline', style: { margin: '0 0 0 2px' } },
+            h('input', {
+              type: 'checkbox',
+              checked: phoneOnly,
+              onChange: (event) => { setPhoneOnly(event.target.checked); resetPage() },
+            }),
+            tr('peers.phoneOnly')),
+          h('label', { className: 'hyc-checkline', style: { margin: '0 0 0 2px' } },
+            h('input', {
+              type: 'checkbox',
+              checked: pendingOnly,
+              onChange: (event) => { setPendingOnly(event.target.checked); resetPage() },
+            }),
+            tr('peers.pendingOnly')),
+          h('label', { className: 'hyc-checkline', style: { margin: '0 0 0 2px' } },
+            h('input', {
+              type: 'checkbox',
+              checked: showDeleted,
+              onChange: (event) => { setShowDeleted(event.target.checked); clearSelection(); setPage(0) },
+            }),
+            tr('peers.recycle'))),
+        h('div', { className: 'hyc-list-label' },
+          h('span', null, tr('peers.matched', { n: filtered.length })),
+          selected.length === 0 ? null : h('span', { className: 'hyc-peer-bulk' },
+            h('span', null, String(selected.length)),
+            showDeleted
+              ? h(Btn, { size: 'sm', onClick: restoreSelected }, tr('peers.bulkRestore', { n: selected.length }))
+              : h(Btn, { size: 'sm', variant: 'danger', onClick: deleteSelected }, tr('peers.bulkDelete', { n: selected.length })),
+            h(Btn, { size: 'sm', variant: 'ghost', onClick: clearSelection }, tr('common.cancel')))),
+        filtered.length === 0
+          ? h(EmptyState, { inline: true, text: showDeleted ? tr('peers.recycle') : tr('peers.noMatches') })
+          : h('div', { className: 'hyc-table-wrap' },
+            h('table', { className: 'hyc-table hyc-peer-table' },
+              h('thead', null, h('tr', null,
+                h('th', null, h('input', {
+                  type: 'checkbox',
+                  'aria-label': tr('peers.selectAll'),
+                  checked: allPageSelected,
+                  onChange: event => toggleSelectPage(event.target.checked),
+                })),
+                h('th', null, tr('peers.col.company')),
+                h('th', null, tr('peers.col.city')),
+                h('th', null, tr('peers.col.region')),
+                h('th', null, tr('peers.col.grade')),
+                h('th', null, tr('peers.col.risk')),
+                h('th', null, tr('peers.col.legalRep')),
+                h('th', null, tr('peers.col.contact')),
+                h('th', null, tr('peers.col.contactLine')),
+                h('th', null, tr('peers.col.trades')),
+                h('th', null, tr('peers.col.quality')),
+                h('th', null, tr('peers.col.note')),
+                h('th', null, ''))),
+              h('tbody', null, pageRows.map(peer => h('tr', {
+                key: peer.id,
+                className: 'hyc-peer-row',
+                tabIndex: 0,
+                onClick: () => onOpenPeer(peer.id),
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    onOpenPeer(peer.id)
+                  }
+                },
+              },
+              h('td', { onClick: event => event.stopPropagation() },
+                h('input', {
+                  type: 'checkbox',
+                  'aria-label': peer.companyName,
+                  checked: selected.includes(peer.id),
+                  onChange: () => toggleSelect(peer.id),
+                })),
+              h('td', null, h('span', { className: 'hyc-peer-name' }, peer.companyName)),
+              h('td', null, peer.city),
+              h('td', null, peer.region === '' ? '—' : peer.region),
+              h('td', null, peerGradeChip(peer, tr)),
+              h('td', null, peer.riskFlag === '' ? '—' : h(Chip, { tone: 'warn' }, tr('peers.risk.tag'))),
+              h('td', null, peer.legalRep === '' ? '—' : peer.legalRep),
+              h('td', null, peer.contactInfo === '' ? '—' : peer.contactInfo),
+              h('td', null, peerContactText(peer)),
+              h('td', null, peerTradesLabel(peer)),
+              h('td', null, peerQualityLabel(peer.quality, tr)),
+              h('td', null, peer.note === '' ? '—' : truncate(peer.note, 24)),
+              h('td', { onClick: event => event.stopPropagation() },
+                showDeleted
+                  ? h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onRestorePeer(peer.id) }, tr('peers.restore'))
+                  : null)))))),
+        h('div', { className: 'hyc-peer-pager' },
+          h(Btn, {
+            size: 'sm', variant: 'ghost', disabled: currentPage === 0,
+            onClick: () => setPage(Math.max(0, currentPage - 1)),
+          }, tr('peers.page.prev')),
+          h('span', { className: 'hyc-muted' }, tr('peers.page.info', { page: currentPage + 1, pages })),
+          h(Btn, {
+            size: 'sm', variant: 'ghost', disabled: currentPage >= pages - 1,
+            onClick: () => setPage(Math.min(pages - 1, currentPage + 1)),
+          }, tr('peers.page.next'))))
+      : view === 'map'
+        ? h(PeerMap, { peers: activePeers, customers, tr, onOpenPeer, onOpenCustomer: props.onOpenCustomer })
+        : h(CompetitionPanel, {
+          peers: activePeers,
+          customers,
+          tr,
+          onOpenPeer,
+          onCreateLead: props.onCreateLead,
+        }))
+}
+/* ---- 64-peer-map.js ---- */
+/* Approximate city/region bubble map for peers. Offline SVG, no map service. */
+
+/** Approximate longitude/latitude per region; a schematic layout, not a map. */
+const PEER_GEO = {
+  '东莞': {
+    x: 14, y: 34, width: 398, height: 318,
+    lonMin: 113.52, lonMax: 114.22, latMin: 22.68, latMax: 23.16,
+    places: {
+      万江: [113.72, 23.04], 东坑: [113.93, 22.98], 东城: [113.78, 23.03], 中堂: [113.65, 23.09],
+      企石: [114.00, 23.07], 凤岗: [114.14, 22.74], 南城: [113.75, 23.02], 厚街: [113.67, 22.94],
+      塘厦: [114.10, 22.80], 大岭山: [113.84, 22.93], 大朗: [113.94, 22.94], 寮步: [113.87, 23.00],
+      常平: [113.99, 22.97], 望牛墩: [113.62, 23.03], 松山湖: [113.88, 22.93], 桥头: [114.05, 23.05],
+      樟木头: [114.07, 22.91], 横沥: [113.97, 23.02], 沙田: [113.60, 22.85], 洪梅: [113.60, 23.00],
+      清溪: [114.16, 22.84], 石排: [113.94, 23.09], 石碣: [113.81, 23.10], 石龙: [113.87, 23.11],
+      茶山: [113.87, 23.07], 莞城: [113.75, 23.05], 虎门: [113.67, 22.81], 谢岗: [114.10, 22.98],
+      道滘: [113.66, 23.00], 长安: [113.80, 22.81], 高埗: [113.72, 23.09], 麻涌: [113.57, 23.05],
+      黄江: [114.00, 22.90],
+    },
+  },
+  '惠州': {
+    x: 424, y: 34, width: 282, height: 318,
+    lonMin: 113.90, lonMax: 115.00, latMin: 22.55, latMax: 23.90,
+    places: {
+      仲恺: [114.36, 23.03], 博罗: [114.29, 23.17], 大亚湾: [114.55, 22.72], 惠东: [114.72, 22.98],
+      惠城: [114.42, 23.08], 惠阳: [114.46, 22.79], 龙门: [114.25, 23.73],
+    },
+  },
+}
+
+/** Map color by average grade rank (AAAAA deepest red, unrated palest). */
+function peerRankColor(rank) {
+  if (rank >= 6.5) return '#b91c1c'
+  if (rank >= 5.5) return '#dc2626'
+  if (rank >= 4.5) return '#ea580c'
+  if (rank >= 3.5) return '#d97706'
+  if (rank >= 2.5) return '#ca8a04'
+  if (rank >= 1.5) return '#94a3b8'
+  if (rank >= 0.5) return '#cbd5e1'
+  return '#e2e8f0'
+}
+
+function PeerMap(props) {
+  const { peers, tr, onOpenPeer } = props
+  const customers = Array.isArray(props.customers) ? props.customers : []
+  const [mode, setMode] = useState('peers')
+  const [selectedKey, setSelectedKey] = useState('')
+  const peerAggregates = useMemo(() => {
+    const map = new Map()
+    for (const group of peerMapData(peers)) map.set(group.key, group)
+    return map
+  }, [peers])
+  const customerAggregates = useMemo(() => {
+    const map = new Map()
+    for (const group of customerMapData(customers)) map.set(group.key, group)
+    return map
+  }, [customers])
+  const peerTotals = useMemo(() => {
+    let dongguan = 0
+    let huizhou = 0
+    let blank = 0
+    for (const peer of peers) {
+      if (peer.city === '东莞') dongguan += 1
+      else if (peer.city === '惠州') huizhou += 1
+      if (peer.region === '') blank += 1
+    }
+    return { dongguan, huizhou, blank }
+  }, [peers])
+  const customerTotals = useMemo(() => {
+    const active = customers.filter(customer => !isDeleted(customer))
+    return {
+      customers: active.length,
+      jobs: active.reduce((sum, customer) => sum + Math.max(0, asNum(customer.demand?.jobCount)), 0),
+    }
+  }, [customers])
+  const isPeerMode = mode === 'peers'
+  const aggregates = isPeerMode ? peerAggregates : customerAggregates
+  const selected = selectedKey === '' ? null : aggregates.get(selectedKey) ?? null
+  const selectedCustomers = useMemo(() => {
+    if (isPeerMode || selected === null) return []
+    return customers
+      .filter(customer => !isDeleted(customer) && normalizeCityName(customer.city) === selected.city && normalizeRegionName(customer.district) === normalizeRegionName(selected.region))
+      .sort((left, right) => asNum(right.demand?.jobCount) - asNum(left.demand?.jobCount))
+  }, [customers, isPeerMode, selected])
+  const project = (city, geo) => {
+    const [lon, lat] = geo
+    const layout = PEER_GEO[city]
+    const x = layout.x + ((lon - layout.lonMin) / (layout.lonMax - layout.lonMin)) * layout.width
+    const y = layout.y + ((layout.latMax - lat) / (layout.latMax - layout.latMin)) * layout.height
+    return { x, y }
+  }
+  const bubbles = []
+  for (const city of Object.keys(PEER_GEO)) {
+    const layout = PEER_GEO[city]
+    for (const [region, geo] of Object.entries(layout.places)) {
+      const key = city + '|' + region
+      const aggregate = aggregates.get(key)
+      const { x, y } = project(city, geo)
+      const count = aggregate === undefined ? 0 : aggregate.count
+      const jobs = aggregate === undefined ? 0 : Math.max(0, asNum(aggregate.jobCount))
+      const hasData = isPeerMode ? count > 0 : jobs > 0
+      const radius = hasData
+        ? clamp(4 + Math.sqrt(isPeerMode ? count : jobs) * (isPeerMode ? 1.35 : 1.8), 6, 26)
+        : 2.5
+      const fill = hasData
+        ? (isPeerMode ? peerRankColor(aggregate.averageRank) : 'var(--dsw-alias-brand-primary)')
+        : 'transparent'
+      const regionLabel = isPeerMode
+        ? tr('peers.map.regionTitle', { region, count })
+        : tr('peers.map.customerRegion', { region, customers: count, jobs })
+      bubbles.push(h('g', {
+        key,
+        className: 'hyc-map-bubble',
+        role: hasData ? 'button' : undefined,
+        tabIndex: hasData ? 0 : undefined,
+        'aria-label': hasData ? regionLabel : undefined,
+        onClick: hasData ? () => setSelectedKey(key) : undefined,
+        onKeyDown: hasData ? (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            setSelectedKey(key)
+          }
+        } : undefined,
+      },
+      h('circle', {
+        cx: x, cy: y, r: radius,
+        fill,
+        stroke: selectedKey === key ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l2)',
+        strokeWidth: selectedKey === key ? 2 : 0.6,
+        opacity: hasData ? 0.92 : 0.5,
+      },
+      h('title', null, hasData
+        ? regionLabel + (isPeerMode ? ' · ' + tr('peers.map.avg', { grade: aggregate.averageRank.toFixed(1) }) : '')
+        : region + (isPeerMode ? ' · 0' : ' · ' + tr('peers.map.customerRegion', { region, customers: 0, jobs: 0 })))),
+      hasData && (isPeerMode ? count >= 12 : jobs >= 20) ? h('text', {
+        x, y: y + radius + 9,
+        textAnchor: 'middle',
+        className: 'hyc-map-label',
+      }, region) : null))
+    }
+  }
+  const switchMode = (next) => { setMode(next); setSelectedKey('') }
+  return h('div', { className: 'hyc-peer-map' },
+    h('div', { className: 'hyc-peer-map-head' },
+      h('div', { className: 'hyc-seg', role: 'group', 'aria-label': tr('peers.map.title') },
+        h('button', {
+          type: 'button', className: 'hyc-seg-btn', 'aria-pressed': isPeerMode ? 'true' : 'false',
+          onClick: () => switchMode('peers'),
+        }, tr('peers.map.peerMode')),
+        h('button', {
+          type: 'button', className: 'hyc-seg-btn', 'aria-pressed': isPeerMode ? 'false' : 'true',
+          onClick: () => switchMode('customers'),
+        }, tr('peers.map.customerMode'))),
+      h('span', { className: 'hyc-peer-map-total' }, isPeerMode
+        ? tr('peers.map.total', { dongguan: peerTotals.dongguan, huizhou: peerTotals.huizhou })
+        : tr('peers.map.customerTotal', { customers: customerTotals.customers, jobs: customerTotals.jobs }))),
+    h('p', { className: 'hyc-map-density-note' }, tr('peers.map.densityNote')),
+    isPeerMode
+      ? (peerTotals.blank === 0 ? null : h('p', { className: 'hyc-field-hint' }, tr('peers.map.blankRegion', { n: peerTotals.blank })))
+      : h('p', { className: 'hyc-field-hint' }, tr('peers.map.zeroNote')),
+    h('svg', {
+      className: 'hyc-map-svg',
+      viewBox: '0 0 720 380',
+      role: 'img',
+      'aria-label': tr('peers.map.title'),
+    },
+    Object.keys(PEER_GEO).map((city) => {
+      const layout = PEER_GEO[city]
+      return h('g', { key: city },
+        h('rect', {
+          className: 'hyc-map-panel',
+          x: layout.x, y: layout.y, width: layout.width, height: layout.height, rx: 10,
+        }),
+        h('text', { x: layout.x + 10, y: layout.y + 18, className: 'hyc-map-city' }, city))
+    }),
+    bubbles),
+    selected === null
+      ? h('p', { className: 'hyc-field-hint', style: { marginTop: 8 } }, tr('peers.map.select'))
+      : isPeerMode
+        ? h('div', { className: 'hyc-map-top' },
+          h('div', { className: 'hyc-map-region' },
+            h('strong', null, tr('peers.map.regionTitle', { region: selected.region, count: selected.count })),
+            h('span', { className: 'hyc-field-hint' }, ' · ' + tr('peers.map.avg', {
+              grade: selected.averageRank > 0 ? selected.averageRank.toFixed(1) : tr('peers.grade.unrated'),
+            }))),
+          h('div', { className: 'hyc-list-label' }, h('span', null, tr('peers.map.top'))),
+          h('div', { className: 'hyc-peer-toplist' }, selected.top.map(peer => h('button', {
+            key: peer.id,
+            type: 'button',
+            className: 'hyc-peer-toprow',
+            onClick: () => onOpenPeer(peer.id),
+          },
+          h('span', { className: 'hyc-peer-toprow-head' },
+            h('span', { className: 'hyc-peer-toprow-title' }, peer.companyName),
+            h('span', { className: 'hyc-peer-toprow-meta' }, peerGradeChip(peer, tr))),
+          h('span', { className: 'hyc-peer-toprow-action' },
+            (peer.quality > 0 ? '★'.repeat(peer.quality) : tr('peers.quality.unrated'))
+            + (peer.trades.length > 0 ? ' · ' + peer.trades.join('、') : ''))))))
+        : h('div', { className: 'hyc-map-top' },
+          h('div', { className: 'hyc-map-region' },
+            h('strong', null, tr('peers.map.customerRegion', {
+              region: selected.region, customers: selected.count, jobs: selected.jobCount,
+            }))),
+          h('div', { className: 'hyc-list-label' }, h('span', null, tr('peers.map.customerTop'))),
+          selectedCustomers.length === 0
+            ? h('p', { className: 'hyc-field-hint' }, tr('peers.map.customerEmpty'))
+            : h('div', { className: 'hyc-peer-toplist' }, selectedCustomers.map(customer => h('button', {
+              key: customer.id,
+              type: 'button',
+              className: 'hyc-peer-toprow',
+              onClick: () => props.onOpenCustomer(customer.id),
+            },
+            h('span', { className: 'hyc-peer-toprow-head' },
+              h('span', { className: 'hyc-peer-toprow-title' }, customer.name),
+              h('span', { className: 'hyc-peer-toprow-meta' }, tr('peers.map.customerJobs', { n: asNum(customer.demand?.jobCount) }))),
+            h('span', { className: 'hyc-peer-toprow-action' }, tr('stage.' + customer.stage))))))
+  )
+}
+/* ---- 66-demand.js ---- */
+/* Customer demand-evaluation card and edit form. */
+
+function demandGradeTone(grade) {
+  if (grade === 'A') return 'success'
+  if (grade === 'B') return 'brand'
+  if (grade === 'C') return 'warn'
+  return 'error'
+}
+
+const DEMAND_RED_KEYS = {
+  social: 'demand.red.social',
+  judicial: 'demand.red.judicial',
+  tech: 'demand.red.tech',
+  lowestBid: 'demand.red.lowestBid',
+}
+
+const DEMAND_STABILITY_KEYS = {
+  continuous: 'demand.stability.continuous',
+  intermittent: 'demand.stability.intermittent',
+  occasional: 'demand.stability.occasional',
+  longProject: 'demand.stability.longProject',
+  singleProject: 'demand.stability.singleProject',
+}
+
+function demandRedReasonLabel(reason, tr) {
+  return tr(DEMAND_RED_KEYS[reason] ?? 'demand.red.other')
+}
+
+function DemandCard(props) {
+  const { customer, evaluation, tr } = props
+  const breakdown = evaluation.breakdown
+  const components = [
+    { key: 'need', label: tr('demand.need'), value: breakdown.need, max: 40 },
+    { key: 'scale', label: tr('demand.scale'), value: breakdown.scale, max: 25 },
+    { key: 'timing', label: tr('demand.timing'), value: breakdown.timing, max: 20 },
+    { key: 'payment', label: tr('demand.payment'), value: breakdown.payment, max: 15 },
+  ]
+  return h('div', { className: 'hyc-demand-card' },
+    h('div', { className: 'hyc-card-head' },
+      h('h3', { className: 'hyc-card-title' }, tr('demand.title')),
+      h(Btn, {
+        size: 'sm',
+        onClick: () => props.onOpenForm({ kind: 'demand', customerId: customer.id }),
+      }, tr('demand.edit'))),
+    h('div', { className: 'hyc-demand-head' },
+      h('div', { className: 'hyc-demand-score' },
+        h('span', { className: 'hyc-demand-score-num' }, evaluation.score),
+        h('span', { className: 'hyc-demand-score-caption' }, tr('demand.score'))),
+      h('div', { className: 'hyc-demand-badges' },
+        h(Chip, { tone: demandGradeTone(evaluation.grade) }, tr('demand.gradeValue', { grade: evaluation.grade })),
+        evaluation.red ? h(Chip, { tone: 'error' }, tr('demand.red')) : h(Chip, { tone: 'success' }, tr('demand.redNone')),
+        h(Chip, { tone: 'idle' }, tr('demand.lineValue', { line: evaluation.primaryLine }))),
+      h('div', { className: 'hyc-demand-advice' }, tr('demand.advice') + '：' + evaluation.advice)),
+    h('div', { className: 'hyc-demand-meta' },
+      h('span', null, tr('demand.estimateLabel') + '：' + (evaluation.estimate === null
+        ? tr('demand.estimateJobCount', { n: evaluation.input.jobCount })
+        : tr('demand.estimatePeople', { n: evaluation.estimate }))),
+      evaluation.input.competition === '' ? null : h('span', null,
+        tr('demand.competition') + '：' + tr('demand.competition.' + evaluation.input.competition)),
+      evaluation.age === null ? null : h('span', null, tr('demand.ageValue', { n: evaluation.age })),
+      evaluation.marginalLine === null ? null : h('span', { className: 'hyc-muted' },
+        tr('demand.marginal', { line: evaluation.marginalLine, score: evaluation.marginalScore }))),
+    h('div', { className: 'hyc-demand-breakdown' },
+      components.map(component => h('div', { key: component.key, className: 'hyc-demand-component' },
+        h('span', { className: 'hyc-demand-component-label' }, component.label),
+        h('span', { className: 'hyc-demand-component-value' },
+          tr('demand.componentValue', { value: component.value, max: component.max }))))),
+    evaluation.red
+      ? h('div', { className: 'hyc-demand-red' },
+        h('div', { className: 'hyc-demand-red-title' }, tr('demand.redReasons')),
+        h('ul', { className: 'hyc-demand-red-list' }, evaluation.redReasons.map(reason => h('li', {
+          key: reason,
+        }, demandRedReasonLabel(reason, tr)))))
+      : null)
+}
+
+function DemandForm(props) {
+  const { tr, customer } = props
+  const [draft, setDraft] = useState(() => {
+    const base = normalizeDemand(customer.demand)
+    return {
+      ...base,
+      judicial: base.judicial.slice(),
+      expansion: base.expansion.slice(),
+      suppliers: base.suppliers.slice(),
+    }
+  })
+  const update = patch => setDraft(current => ({ ...current, ...patch }))
+  const toggleExclusive = (key, value, checked, exclusiveValue) => setDraft((current) => {
+    let list = current[key].filter(item => item !== value)
+    if (checked) {
+      if (exclusiveValue !== undefined) list = list.filter(item => item !== exclusiveValue)
+      list = list.concat([value])
+    }
+    if (list.length === 0 && exclusiveValue !== undefined) list = []
+    return { ...current, [key]: list }
+  })
+  const toggleExpansion = (value, checked) => setDraft((current) => {
+    const list = checked ? current.expansion.concat([value]) : current.expansion.filter(item => item !== value)
+    return { ...current, expansion: [...new Set(list)] }
+  })
+  const lineOptions = [
+    { value: 'auto', label: tr('demand.productLine.auto') },
+    { value: '普工线', label: '普工线' },
+    { value: '技工线', label: '技工线' },
+    { value: '双线', label: '双线' },
+  ]
+  const stabilityOptions = [{ value: '', label: tr('common.unset') }].concat(
+    Object.keys(DEMAND_STABILITY_KEYS).map(value => ({ value, label: tr(DEMAND_STABILITY_KEYS[value]) })),
+  )
+  const socialChangeOptions = [
+    { value: '', label: tr('common.unset') },
+    { value: 'growth', label: tr('demand.socialChange.growth') },
+    { value: 'flat', label: tr('demand.socialChange.flat') },
+    { value: 'decline', label: tr('demand.socialChange.decline') },
+  ]
+  const trendOptions = [
+    { value: '', label: tr('common.unset') },
+    { value: 'up', label: tr('demand.industryTrend.up') },
+    { value: 'down', label: tr('demand.industryTrend.down') },
+  ]
+  return h(Modal, {
+    open: true,
+    wide: true,
+    title: tr('demand.title') + ' · ' + customer.name,
+    closeLabel: tr('common.close'),
+    onClose: props.onClose,
+    footer: [
+      h(Btn, { key: 'cancel', variant: 'ghost', onClick: props.onClose }, tr('common.cancel')),
+      h(Btn, { key: 'save', variant: 'primary', onClick: () => props.onSubmit(draft) }, tr('common.save')),
+    ],
+  },
+  h('div', { className: 'hyc-form-section' }, tr('demand.section.line')),
+  h('div', { className: 'hyc-form-grid' },
+    h(Field, { label: tr('demand.line') },
+      h(Select, { value: draft.productLine, options: lineOptions, onChange: value => update({ productLine: value }) })),
+    h(Field, { label: tr('demand.headcount') },
+      h(NumberInput, { value: draft.headcount, onChange: value => update({ headcount: value }) })),
+    h(Field, { label: tr('demand.foundedYear') },
+      h(NumberInput, { value: draft.foundedYear, min: 1900, onChange: value => update({ foundedYear: value }) })),
+    h(Field, { label: tr('demand.shareholder') },
+      h(Select, {
+        value: draft.shareholder,
+        options: DEMAND_SHAREHOLDERS.map(value => ({ value, label: value })),
+        onChange: value => update({ shareholder: value }),
+      }))),
+  h('div', { className: 'hyc-form-section' }, tr('demand.section.risk')),
+  h(Field, { label: tr('demand.judicial') },
+    h('div', null, DEMAND_JUDICIAL.map(value => h('label', { key: value, className: 'hyc-checkline' },
+      h('input', {
+        type: 'checkbox',
+        checked: draft.judicial.includes(value),
+        onChange: event => toggleExclusive('judicial', value, event.target.checked, '无'),
+      }),
+      value)))),
+  h(Field, { label: tr('demand.expansion') },
+    h('div', null, DEMAND_EXPANSION.map(value => h('label', { key: value, className: 'hyc-checkline' },
+      h('input', {
+        type: 'checkbox',
+        checked: draft.expansion.includes(value),
+        onChange: event => toggleExpansion(value, event.target.checked),
+      }),
+      value)))),
+  h(Field, { label: tr('demand.suppliers') },
+    h('div', null, DEMAND_SUPPLIERS.map(value => h('label', { key: value, className: 'hyc-checkline' },
+      h('input', {
+        type: 'checkbox',
+        checked: draft.suppliers.includes(value),
+        onChange: event => toggleExclusive('suppliers', value, event.target.checked, '未知'),
+      }),
+      value)))),
+  h('div', { className: 'hyc-form-section' }, tr('demand.section.signals')),
+  h('div', { className: 'hyc-form-grid' },
+    h(Field, { label: tr('demand.jobCount') },
+      h(NumberInput, { value: draft.jobCount, onChange: value => update({ jobCount: value }) })),
+    h(Field, { label: tr('demand.publisherCount') },
+      h(NumberInput, { value: draft.publisherCount, onChange: value => update({ publisherCount: value }) })),
+    h(Field, { label: tr('demand.jobCategories'), className: 'hyc-span-2' },
+      h(TextInput, {
+        value: draft.jobCategories,
+        placeholder: tr('demand.jobCategoriesPlaceholder'),
+        onChange: value => update({ jobCategories: value }),
+      }))),
+  h('div', null,
+    h(CheckLine, { label: tr('demand.statesHeadcount'), checked: draft.statesHeadcount, onChange: value => update({ statesHeadcount: value }) }),
+    h(CheckLine, { label: tr('demand.persists14'), checked: draft.persists14, onChange: value => update({ persists14: value }) }),
+    h(CheckLine, { label: tr('demand.multiPlatform'), checked: draft.multiPlatform, onChange: value => update({ multiPlatform: value }) }),
+    h(CheckLine, { label: tr('demand.newJobs7d'), checked: draft.newJobs7d, onChange: value => update({ newJobs7d: value }) })),
+  h('div', { className: 'hyc-form-section' }, tr('demand.section.optional')),
+  h('div', { className: 'hyc-form-grid' },
+    h(Field, { label: tr('demand.stability') },
+      h(Select, { value: draft.stability, options: stabilityOptions, onChange: value => update({ stability: value }) })),
+    h(Field, { label: tr('demand.socialChange') },
+      h(Select, { value: draft.socialChange, options: socialChangeOptions, onChange: value => update({ socialChange: value }) })),
+    h(Field, { label: tr('demand.industryTrend') },
+      h(Select, { value: draft.industryTrend, options: trendOptions, onChange: value => update({ industryTrend: value }) })),
+    h(Field, { label: tr('demand.competition') },
+      h(Select, {
+        value: draft.competition,
+        options: [
+          { value: '', label: tr('common.unset') },
+          { value: 'none', label: tr('demand.competition.none') },
+          { value: 'few', label: tr('demand.competition.few') },
+          { value: 'many', label: tr('demand.competition.many') },
+          { value: 'dense', label: tr('demand.competition.dense') },
+        ],
+        onChange: value => update({ competition: value }),
+      }))),
+  h('div', null,
+    h(CheckLine, { label: tr('demand.supplierIssue'), checked: draft.supplierIssue, onChange: value => update({ supplierIssue: value }) }),
+    h(CheckLine, { label: tr('demand.lowestBid'), checked: draft.lowestBid, onChange: value => update({ lowestBid: value }) })))
+}
 /* ---- 70-page.js ---- */
 /* The main panel page and the sidebar entry icon. */
 
@@ -4230,6 +6837,7 @@ const PAGE_TABS = [
   { id: 'finance', key: 'tab.finance' },
   { id: 'alerts', key: 'tab.alerts' },
   { id: 'settings', key: 'tab.settings' },
+  { id: 'peers', key: 'tab.peers' },
 ]
 
 /** Sidebar panel glyph; inherits the shell's color so active/inactive match. */
@@ -4255,6 +6863,7 @@ function App(props) {
   const [selectedId, setSelectedId] = useState(null)
   const [modal, setModal] = useState(null)
   const [confirm, setConfirm] = useState(null)
+  const [peerFocus, setPeerFocus] = useState(null)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000)
@@ -4273,6 +6882,10 @@ function App(props) {
     setTab('ledger')
     setSelectedId(customerId)
   }
+  const openPeersForRegion = (focus) => {
+    setPeerFocus(current => ({ ...focus, seq: (current?.seq ?? 0) + 1 }))
+    setTab('peers')
+  }
   const closeModal = () => setModal(null)
   const openForm = (spec) => setModal(spec)
 
@@ -4288,6 +6901,23 @@ function App(props) {
     }
     if (tab === 'settings') {
       return h(SettingsTab, { db, tr, store })
+    }
+    if (tab === 'peers') {
+      return h(PeersTab, {
+        db,
+        params,
+        tr,
+        now,
+        focus: peerFocus,
+        onOpenPeer: (peerId) => openForm({ kind: 'peer', peerId }),
+        onOpenImport: () => openForm({ kind: 'peer-import' }),
+        onOpenCustomer: (customerId) => gotoCustomer(customerId),
+        onCreateLead: (name) => store.createLeadFromPartner('', name),
+        onDeletePeer: (peerId) => store.deletePeer(peerId),
+        onDeletePeers: (peerIds) => store.deletePeers(peerIds),
+        onRestorePeer: (peerId) => store.restorePeer(peerId),
+        onRestorePeers: (peerIds) => store.restorePeers(peerIds),
+      })
     }
     return h(LedgerTab, {
       db,
@@ -4306,6 +6936,14 @@ function App(props) {
       onDelete: (spec) => setConfirm(spec),
       onQuickPaid: (record) => store.saveMonthly({ ...record, paidAmount: revenueOf(record) }),
       onMakePrimary: (customerId, contact) => store.saveContact(customerId, { ...contact, isPrimary: true }),
+      onOpenPeers: openPeersForRegion,
+      onRestoreCustomer: (customerId) => store.restoreCustomer(customerId),
+      onDeleteCustomers: (customerIds) => store.deleteCustomers(customerIds),
+      onRestoreCustomers: (customerIds) => store.restoreCustomers(customerIds),
+      onTransferSuspected: (customerIds) => store.transferCustomersToPeers(customerIds),
+      onTogglePending: (customerId, value) => store.setCustomerPending(customerId, value),
+      onRequestDelete: (customerId) => setConfirm({ kind: 'delete-customer', customerId }),
+      onRequestTransfer: (customerId) => setConfirm({ kind: 'transfer-customer', customerId }),
     })
   })()
 
@@ -4357,9 +6995,9 @@ function App(props) {
     }),
     h(ConfirmDialog, {
       open: confirm !== null,
-      title: tr('common.delete'),
+      title: confirm !== null && confirm.kind === 'transfer-customer' ? tr('customer.transferPeer') : tr('common.delete'),
       message: confirm === null ? '' : deleteMessage(confirm, db, tr),
-      confirmLabel: tr('common.confirm'),
+      confirmLabel: confirm !== null && confirm.kind === 'transfer-customer' ? tr('customer.transferCta') : tr('common.confirm'),
       cancelLabel: tr('common.cancel'),
       onCancel: () => setConfirm(null),
       onConfirm: () => {
@@ -4369,12 +7007,21 @@ function App(props) {
         else if (confirm.kind === 'monthly') store.removeMonthly(confirm.recordId)
         else if (confirm.kind === 'change') store.removeChange(confirm.recordId)
         else if (confirm.kind === 'contact') store.removeContact(confirm.customerId, confirm.contactId)
+        else if (confirm.kind === 'delete-customer') {
+          store.deleteCustomer(confirm.customerId)
+          if (selectedId === confirm.customerId) setSelectedId('')
+        } else if (confirm.kind === 'transfer-customer') {
+          store.transferCustomerToPeer(confirm.customerId)
+          if (selectedId === confirm.customerId) setSelectedId('')
+        }
         setConfirm(null)
       },
     }))
 }
 
 function deleteMessage(spec, db, tr) {
+  if (spec.kind === 'delete-customer') return tr('customer.deleteConfirm')
+  if (spec.kind === 'transfer-customer') return tr('customer.transferConfirm')
   const labels = {
     followup: '跟进记录', delivery: '交付记录', monthly: '月度经营记录', change: '异动记录', contact: '联系人',
   }
@@ -4493,6 +7140,37 @@ function renderModal(context) {
         store.restoreBackup(data)
         return { customers: data.customers.length, followUps: data.followUps.length, months: data.months.length }
       },
+    })
+  }
+  if (modal.kind === 'demand') {
+    const customer = db.customers.find(candidate => candidate.id === modal.customerId)
+    if (customer === undefined) return null
+    return h(DemandForm, {
+      tr,
+      customer,
+      onClose: closeModal,
+      onSubmit: (draft) => { store.saveDemand(customer.id, draft); closeModal() },
+    })
+  }
+  if (modal.kind === 'peer') {
+    const peer = db.peers.find(candidate => candidate.id === modal.peerId)
+    if (peer === undefined) return null
+    return h(PeerForm, {
+      tr,
+      peer,
+      customers: db.customers,
+      onClose: closeModal,
+      onCreateLead: (name) => store.createLeadFromPartner(peer.id, name),
+      onDelete: (peerId) => { store.deletePeer(peerId); closeModal() },
+      onTransfer: (peerId) => { store.transferPeerToCustomer(peerId); closeModal() },
+      onSubmit: (draft) => { store.savePeer(peer.id, draft); closeModal() },
+    })
+  }
+  if (modal.kind === 'peer-import') {
+    return h(PeerImportDialog, {
+      tr,
+      onClose: closeModal,
+      onImport: (candidates) => store.importPeers(candidates),
     })
   }
   if (modal.kind === 'contact') {
