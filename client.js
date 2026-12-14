@@ -20,7 +20,7 @@ const NS = 'huayou.crm'
 /** Main-panel key and sidebar entry id. */
 const PANEL_ID = 'huayou-crm'
 /** Visible console build version; tools/build.mjs requires it to match package.json. */
-const APP_VERSION = '4.2.0'
+const APP_VERSION = '4.3.0'
 
 /** Versioned local storage key. */
 const STORAGE_KEY = 'dsh.huayou-crm.state.v1'
@@ -606,6 +606,7 @@ const COPY_ZH = {
   'ledger.recycle': '回收站',
   'ledger.recycleEmpty': '回收站为空',
   'ledger.view': '查看',
+  'ledger.backToList': '← 返回列表',
   'ledger.recycleBanner': '当前显示回收站，共 {n} 条；点行可查看，恢复后才能编辑',
   'ledger.recycleExit': '退出回收站',
   'ledger.recycleNoMatches': '回收站里没有匹配的客户',
@@ -3404,6 +3405,8 @@ a.hyc-btn { text-decoration: none; }
 .hyc-row-actions { display: flex; align-items: center; gap: 4px; flex: none; padding-right: 4px; }
 .hyc-recycle-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 9px 11px; margin-bottom: 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent); color: var(--dsw-alias-state-warn-primary); font-size: 12.5px; }
 .hyc-deleted-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 9px 11px; margin-bottom: 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); color: var(--dsw-alias-state-error-primary); font-size: 12.5px; font-weight: 500; }
+.hyc-detail-back { display: flex; justify-content: flex-start; margin-bottom: 8px; }
+.hyc-back-btn { max-width: 100%; }
 .hyc-error-boundary { max-width: 920px; margin: 0 auto; padding: 20px; color: var(--dsw-alias-label-primary); }
 .hyc-error-title { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
 .hyc-error-hint { margin: 0 0 10px; font-size: 13px; color: var(--dsw-alias-label-secondary); }
@@ -3990,6 +3993,7 @@ function CustomerRow(props) {
   const high = alerts.filter(alert => alert.severity === 'high').length
   const tone = high > 0 ? 'error' : alerts.length > 0 ? 'warn' : 'idle'
   const deleted = isDeleted(customer)
+  const selectCustomer = props.onSelect
   return h('div', { className: 'hyc-row-wrap' + (props.selected === true ? ' hyc-row-wrap--selected' : '') + (deleted ? ' hyc-row-wrap--deleted' : '') },
     h('input', {
       type: 'checkbox',
@@ -4002,8 +4006,8 @@ function CustomerRow(props) {
       type: 'button',
       className: 'hyc-row',
       'aria-current': props.active === true ? 'true' : undefined,
-      onClick: () => props.onSelect(customer.id),
-      onDoubleClick: () => { if (props.active !== true) props.onSelect(customer.id) },
+      onClick: () => selectCustomer(customer.id),
+      onDoubleClick: () => { if (props.active !== true) selectCustomer(customer.id) },
     },
     h('span', { className: 'hyc-row-main' },
       h('span', { className: 'hyc-row-title' },
@@ -4026,14 +4030,56 @@ function CustomerRow(props) {
       h(ScoreBadge, { score: score.score, level: score.level }),
       h(Chip, { tone }, tr('ledger.level.' + score.level)))),
     h('span', { className: 'hyc-row-actions' },
-      h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onSelect(customer.id) }, tr('ledger.view')),
+      h(Btn, { size: 'sm', variant: 'ghost', onClick: () => selectCustomer(customer.id) }, tr('ledger.view')),
       deleted
         ? h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onRestore(customer.id) }, tr('ledger.restore'))
         : null))
 }
 
+const NARROW_LAYOUT_QUERY = '(max-width: 900px)'
+
+/** Whether the viewport is in the single-column (phone/tablet) layout. */
+function readNarrowLayout() {
+  try {
+    if (typeof window === 'undefined') return false
+    if (typeof window.matchMedia === 'function') return window.matchMedia(NARROW_LAYOUT_QUERY).matches === true
+    return typeof window.innerWidth === 'number' && window.innerWidth <= 900
+  } catch (error) {
+    return false
+  }
+}
+
+function useNarrowLayout() {
+  const [narrow, setNarrow] = useState(() => readNarrowLayout())
+  useEffect(() => {
+    try {
+      if (typeof window === 'undefined') return undefined
+      const update = () => setNarrow(readNarrowLayout())
+      let media = null
+      if (typeof window.matchMedia === 'function') media = window.matchMedia(NARROW_LAYOUT_QUERY)
+      if (media !== null && typeof media.addEventListener === 'function') media.addEventListener('change', update)
+      else if (media !== null && typeof media.addListener === 'function') media.addListener(update)
+      if (typeof window.addEventListener === 'function') window.addEventListener('resize', update)
+      return () => {
+        try {
+          if (media !== null && typeof media.removeEventListener === 'function') media.removeEventListener('change', update)
+          else if (media !== null && typeof media.removeListener === 'function') media.removeListener(update)
+          if (typeof window.removeEventListener === 'function') window.removeEventListener('resize', update)
+        } catch (error) {
+          // Cleanup must never break unmount.
+        }
+      }
+    } catch (error) {
+      return undefined
+    }
+  }, [])
+  return narrow
+}
+
 function LedgerTab(props) {
   const { db, params, tr, now, selectedId, scores, alerts, onSelect, onNewCustomer } = props
+  const narrow = useNarrowLayout()
+  const detailRef = useRef(null)
   const [search, setSearch] = useState('')
   const [stageFilter, setStageFilter] = useState('all')
   const [alertOnly, setAlertOnly] = useState(false)
@@ -4086,11 +4132,38 @@ function LedgerTab(props) {
   }, [db.customers, stageFilter, alertOnly, alertCounts, query, sort, scores, demandMap, demandGradeFilter, hideRed, showDeleted, classFilter])
 
   const selected = db.customers.find(customer => customer.id === selectedId) ?? null
+  useEffect(() => {
+    if (selectedId === null || selectedId === undefined) return
+    try {
+      const node = detailRef.current
+      if (node !== null && node !== undefined && typeof node.scrollIntoView === 'function') {
+        node.scrollIntoView({ block: 'start' })
+      } else if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+        window.scrollTo(0, 0)
+      }
+    } catch (error) {
+      // Scrolling is best-effort; a failed scroll must not break the view.
+    }
+  }, [selectedId, narrow])
   const allVisibleSelected = rows.length > 0 && rows.every(customer => selectedIds.includes(customer.id))
   const toggleSelected = (id) => setSelectedIds(current => (current.includes(id) ? current.filter(item => item !== id) : current.concat([id])))
   const toggleAllVisible = (checked) => setSelectedIds(checked ? rows.map(customer => customer.id) : [])
   const clearSelected = () => setSelectedIds([])
-  const clearDetail = () => { if (typeof onSelect === 'function') onSelect('') }
+  const selectCustomer = (customerId) => { if (typeof onSelect === 'function') onSelect(customerId) }
+  const clearDetail = () => selectCustomer(null)
+  const backToList = () => {
+    selectCustomer(null)
+    try {
+      const node = detailRef.current
+      const scroller = node !== null && node !== undefined && typeof node.closest === 'function'
+        ? node.closest('.hyc-scroll')
+        : null
+      if (scroller !== null && scroller !== undefined) scroller.scrollTop = 0
+      else if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0)
+    } catch (error) {
+      // Scrolling is a convenience only.
+    }
+  }
   const goRecycle = () => { setShowDeleted(true); clearSelected(); clearDetail() }
   const exitRecycle = () => { setShowDeleted(false); clearSelected(); clearDetail() }
   const restoreCustomer = (id) => {
@@ -4098,6 +4171,8 @@ function LedgerTab(props) {
     setSelectedIds(current => current.filter(item => item !== id))
     if (selectedId === id) setShowDeleted(false)
   }
+  const listVisible = !(narrow && selected !== null)
+  const detailVisible = !narrow || selected !== null
   const emptyKind = ledgerEmptyStateKind(db.customers, query, showDeleted)
   let emptyTitle = tr('common.none')
   let emptyText = undefined
@@ -4125,7 +4200,7 @@ function LedgerTab(props) {
     emptyAction = h(Btn, { variant: 'primary', onClick: goRecycle }, tr('ledger.goRecycle'))
   }
   return h('div', { className: 'hyc-ledger' },
-    h('section', { 'aria-label': tr('tab.ledger') },
+    listVisible ? h('section', { className: 'hyc-ledger-list', 'aria-label': tr('tab.ledger') },
       showDeleted
         ? h('div', { className: 'hyc-recycle-banner' },
           h('span', null, tr('ledger.recycleBanner', { n: deletedCustomersAll.length })),
@@ -4236,9 +4311,13 @@ function LedgerTab(props) {
             selected: selectedIds.includes(customer.id),
             onToggleSelected: toggleSelected,
             onRestore: restoreCustomer,
-            onSelect,
-          })))),
-    h('section', { 'aria-label': selected === null ? '' : selected.name },
+            onSelect: selectCustomer,
+          })))) : null,
+    detailVisible ? h('section', { ref: detailRef, className: 'hyc-ledger-detail', 'aria-label': selected === null ? '' : selected.name },
+      narrow && selected !== null
+        ? h('div', { className: 'hyc-detail-back' },
+          h(Btn, { size: 'sm', className: 'hyc-back-btn', onClick: backToList }, tr('ledger.backToList')))
+        : null,
       selected === null
         ? h('div', { className: 'hyc-card' },
           h('h2', { className: 'hyc-card-title' }, tr('ledger.guide.title')),
@@ -4265,7 +4344,7 @@ function LedgerTab(props) {
           onRequestDelete: props.onRequestDelete,
           onRequestTransfer: props.onRequestTransfer,
           onRestoreCustomer: restoreCustomer,
-        })))
+        })) : null)
 }
 
 /* -------------------------------------------------------------- detail */
