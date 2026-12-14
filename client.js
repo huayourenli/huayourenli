@@ -20,7 +20,7 @@ const NS = 'huayou.crm'
 /** Main-panel key and sidebar entry id. */
 const PANEL_ID = 'huayou-crm'
 /** Visible console build version; tools/build.mjs requires it to match package.json. */
-const APP_VERSION = '4.1.0'
+const APP_VERSION = '4.2.0'
 
 /** Versioned local storage key. */
 const STORAGE_KEY = 'dsh.huayou-crm.state.v1'
@@ -116,6 +116,13 @@ const COPY_ZH = {
   'common.all': '全部',
   'common.none': '暂无符合条件的结果',
   'common.unset': '未填',
+  'error.title': '页面出错了',
+  'error.hint': '请把下面的错误信息复制发给开发者；也可以长按文本选择复制。',
+  'error.copy': '复制错误',
+  'error.ledger': '回到台账',
+  'error.reload': '重新加载页面',
+  'error.copied': '已复制',
+  'error.copyFailed': '复制失败，请长按错误文本手动复制',
   'common.optional': '选填',
   'common.required': '必填',
   'common.days': '天',
@@ -3397,6 +3404,13 @@ a.hyc-btn { text-decoration: none; }
 .hyc-row-actions { display: flex; align-items: center; gap: 4px; flex: none; padding-right: 4px; }
 .hyc-recycle-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 9px 11px; margin-bottom: 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent); color: var(--dsw-alias-state-warn-primary); font-size: 12.5px; }
 .hyc-deleted-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 9px 11px; margin-bottom: 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); color: var(--dsw-alias-state-error-primary); font-size: 12.5px; font-weight: 500; }
+.hyc-error-boundary { max-width: 920px; margin: 0 auto; padding: 20px; color: var(--dsw-alias-label-primary); }
+.hyc-error-title { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+.hyc-error-hint { margin: 0 0 10px; font-size: 13px; color: var(--dsw-alias-label-secondary); }
+.hyc-error-text { margin: 0 0 12px; padding: 12px; max-height: 46vh; overflow: auto; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+.hyc-error-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hyc-error-status { margin: 8px 0 0; font-size: 12px; color: var(--dsw-alias-state-success-primary); }
+.hyc-error-status--failed { color: var(--dsw-alias-state-error-primary); }
 .hyc-bulk, .hyc-peer-bulk { display: flex; align-items: center; gap: 6px; }
 .hyc-suspect-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; margin-bottom: 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 9%, transparent); color: var(--dsw-alias-state-warn-primary); font-size: 12.5px; }
 .hyc-peer-relation { margin: 8px 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); font-size: 12.5px; }
@@ -3718,6 +3732,137 @@ function Bar(props) {
     h('div', { className: 'hyc-bar-track' },
       h('div', { className: 'hyc-bar-fill', style: { width: clamp(asNum(props.value), 0, 100) + '%' } })),
     h('span', { className: 'hyc-bar-value' }, Math.round(asNum(props.value))))
+}
+/* ---- 46-error-boundary.js ---- */
+/* Last-resort render error boundary so a bad record never blanks the page. */
+
+class CRMErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = {
+      hasError: false,
+      error: null,
+      componentStack: '',
+      copied: false,
+      copyFailed: false,
+    }
+    this.copyError = this.copyError.bind(this)
+    this.backToLedger = this.backToLedger.bind(this)
+    this.reloadPage = this.reloadPage.bind(this)
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error, copied: false, copyFailed: false }
+  }
+
+  componentDidCatch(error, info) {
+    const componentStack = info !== null && typeof info === 'object' && typeof info.componentStack === 'string'
+      ? info.componentStack
+      : ''
+    this.setState({ error, componentStack })
+  }
+
+  errorText() {
+    const error = this.state.error
+    const name = error !== null && typeof error === 'object' && typeof error.name === 'string'
+      ? error.name
+      : 'Error'
+    const message = error !== null && typeof error === 'object' && typeof error.message === 'string'
+      ? error.message
+      : String(error ?? '')
+    const stack = error !== null && typeof error === 'object' && typeof error.stack === 'string'
+      ? error.stack
+      : ''
+    const lines = [
+      '华右客户开发作战台 v' + APP_VERSION + ' 渲染错误',
+      '时间：' + new Date().toISOString(),
+      '',
+      '错误：' + name + ': ' + message,
+      '',
+      '堆栈：',
+      stack === '' ? '（无堆栈）' : stack,
+    ]
+    if (this.state.componentStack !== '') {
+      lines.push('', '组件栈：', this.state.componentStack)
+    }
+    return lines.join('\n')
+  }
+
+  copyError() {
+    const text = this.errorText()
+    const fallbackCopy = () => {
+      try {
+        if (typeof document === 'undefined') return false
+        const area = document.createElement('textarea')
+        area.value = text
+        area.setAttribute('readonly', 'readonly')
+        area.style.position = 'fixed'
+        area.style.top = '0'
+        area.style.left = '0'
+        area.style.opacity = '0'
+        document.body.appendChild(area)
+        area.select()
+        const ok = typeof document.execCommand === 'function' ? document.execCommand('copy') : false
+        document.body.removeChild(area)
+        return ok
+      } catch (error) {
+        return false
+      }
+    }
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard !== undefined
+        && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(text).then(() => {
+          this.setState({ copied: true, copyFailed: false })
+        }).catch(() => {
+          const ok = fallbackCopy()
+          this.setState({ copied: ok, copyFailed: !ok })
+        })
+        return
+      }
+    } catch (error) {
+      // Fall through to the legacy copy path.
+    }
+    const ok = fallbackCopy()
+    this.setState({ copied: ok, copyFailed: !ok })
+  }
+
+  backToLedger() {
+    this.setState({ hasError: false, error: null, componentStack: '', copied: false, copyFailed: false })
+  }
+
+  reloadPage() {
+    try {
+      if (typeof window !== 'undefined' && window.location !== undefined
+        && typeof window.location.reload === 'function') {
+        window.location.reload()
+      }
+    } catch (error) {
+      // Nothing else is safe to do from a fallback screen.
+    }
+  }
+
+  render() {
+    if (this.state.hasError !== true) return this.props.children
+    const tr = typeof this.props.tr === 'function' ? this.props.tr : (key) => key
+    const text = this.errorText()
+    return h('div', { className: 'hyc-error-boundary', role: 'alert' },
+      h('style', null, CSS_TEXT),
+      h('div', { className: 'hyc-error-title' }, tr('error.title')),
+      h('p', { className: 'hyc-error-hint' }, tr('error.hint')),
+      h('pre', { className: 'hyc-error-text' }, text),
+      h('div', { className: 'hyc-error-actions' },
+        h('button', { type: 'button', className: 'hyc-btn hyc-btn--primary', onClick: this.copyError }, tr('error.copy')),
+        h('button', { type: 'button', className: 'hyc-btn hyc-btn--ghost', onClick: this.backToLedger }, tr('error.ledger')),
+        h('button', { type: 'button', className: 'hyc-btn hyc-btn--ghost', onClick: this.reloadPage }, tr('error.reload'))),
+      this.state.copied === true ? h('p', { className: 'hyc-error-status' }, tr('error.copied')) : null,
+      this.state.copyFailed === true ? h('p', { className: 'hyc-error-status hyc-error-status--failed' }, tr('error.copyFailed')) : null)
+  }
+}
+
+/** Root wrapper: catches render errors from App and shows a copyable report. */
+function AppBoundary(props) {
+  return h(CRMErrorBoundary, { tr: props.tr }, h(App, props))
 }
 /* ---- 50-ledger.js ---- */
 /* Ledger: customer list, customer detail and the record forms. */
@@ -4194,7 +4339,7 @@ function CustomerDetail(props) {
 }
 
 function OverviewPanel(props) {
-  const { customer, score, alerts, db, params, tr, plays, onOpenForm, readOnly } = props
+  const { customer, score, alerts, db, params, tr, plays, onOpenForm, readOnly, now } = props
   const lines = (customer.lines ?? []).map(lineId => lineName(params, lineId)).filter(name => name !== '')
   return h('div', null,
     h('div', { className: 'hyc-card', style: { padding: 0, border: 0, background: 'transparent' } },
@@ -7340,7 +7485,7 @@ const plugin = {
       name: 'main',
       key: PANEL_ID,
       inject: () => ({ store, tr }),
-    }, App)), 'huayou-crm: main panel')
+    }, AppBoundary)), 'huayou-crm: main panel')
     ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
       name: 'sidebar.panellist',
       id: PANEL_ID,
