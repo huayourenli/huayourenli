@@ -20,7 +20,7 @@ const NS = 'huayou.crm'
 /** Main-panel key and sidebar entry id. */
 const PANEL_ID = 'huayou-crm'
 /** Visible console build version; tools/build.mjs requires it to match package.json. */
-const APP_VERSION = '4.0.0'
+const APP_VERSION = '4.1.0'
 
 /** Versioned local storage key. */
 const STORAGE_KEY = 'dsh.huayou-crm.state.v1'
@@ -598,6 +598,18 @@ const COPY_ZH = {
   'peers.map.zeroNote': '无在招岗位数据的镇显示为 0，不染色',
   'ledger.recycle': '回收站',
   'ledger.recycleEmpty': '回收站为空',
+  'ledger.view': '查看',
+  'ledger.recycleBanner': '当前显示回收站，共 {n} 条；点行可查看，恢复后才能编辑',
+  'ledger.recycleExit': '退出回收站',
+  'ledger.recycleNoMatches': '回收站里没有匹配的客户',
+  'ledger.recycleNoMatchesHint': '可以调整搜索词，或退出回收站查看当前客户。',
+  'ledger.deletedMatches': '匹配到的是已删除客户，共 {n} 条',
+  'ledger.deletedMatchesHint': '去回收站查看，恢复后才能编辑。',
+  'ledger.goRecycle': '去回收站',
+  'ledger.noMatches': '没有匹配的客户',
+  'ledger.noMatchesHint': '可以换一个公司名、镇街、联系人或电话搜索。',
+  'ledger.onlyDeleted': '当前没有客户，回收站有 {n} 条',
+  'ledger.onlyDeletedHint': '恢复后才能继续编辑。',
   'ledger.selectAll': '全选',
   'ledger.restore': '恢复',
   'ledger.deleted': '已删除',
@@ -620,6 +632,7 @@ const COPY_ZH = {
   'customer.transferConfirm': '转为同行后，联系人、电话、备注和跟进记录会归档到同行库。',
   'customer.deleteCta': '确认删除',
   'customer.transferCta': '确认转为同行',
+  'customer.deletedBanner': '该客户已删除，在回收站中',
   'peers.import.fileTooLarge': '文件超过 15 MB，请改用更小的 CSV',
   'peers.import.fileError': '文件读取失败，请重试或改为粘贴文本',
   'peers.map.title': '镇街地图',
@@ -3381,6 +3394,9 @@ a.hyc-btn { text-decoration: none; }
 .hyc-row-wrap--deleted { opacity: 0.75; }
 .hyc-row-check { flex: none; margin-left: 4px; }
 .hyc-row-restore { flex: none; padding-right: 6px; }
+.hyc-row-actions { display: flex; align-items: center; gap: 4px; flex: none; padding-right: 4px; }
+.hyc-recycle-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 9px 11px; margin-bottom: 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent); color: var(--dsw-alias-state-warn-primary); font-size: 12.5px; }
+.hyc-deleted-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 9px 11px; margin-bottom: 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); color: var(--dsw-alias-state-error-primary); font-size: 12.5px; font-weight: 500; }
 .hyc-bulk, .hyc-peer-bulk { display: flex; align-items: center; gap: 6px; }
 .hyc-suspect-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; margin-bottom: 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 9%, transparent); color: var(--dsw-alias-state-warn-primary); font-size: 12.5px; }
 .hyc-peer-relation { margin: 8px 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); font-size: 12.5px; }
@@ -3804,6 +3820,26 @@ function customerScoreOf(customer, params) {
 
 /* ---------------------------------------------------------------- list */
 
+function customerSearchText(customer) {
+  return [customer.name, customer.city, customer.district, customer.industry, customer.contactName, customer.contactPhone]
+    .join(' ').toLowerCase()
+}
+
+/** Pick the empty-list message: no match vs. match only in the recycle bin. */
+function ledgerEmptyStateKind(customers, query, showDeleted) {
+  const active = customers.filter(customer => !isDeleted(customer))
+  const deleted = customers.filter(customer => isDeleted(customer))
+  if (showDeleted) return { kind: query === '' ? 'recycleEmpty' : 'recycleNoMatches' }
+  if (customers.length === 0) return { kind: 'empty' }
+  if (query !== '') {
+    const matches = deleted.filter(customer => customerSearchText(customer).includes(query)).length
+    if (matches > 0) return { kind: 'deletedMatches', n: matches }
+    return { kind: 'noMatches' }
+  }
+  if (active.length === 0 && deleted.length > 0) return { kind: 'onlyDeleted', n: deleted.length }
+  return { kind: 'none' }
+}
+
 function CustomerRow(props) {
   const { customer, score, alerts, tr, demand } = props
   const high = alerts.filter(alert => alert.severity === 'high').length
@@ -3815,14 +3851,14 @@ function CustomerRow(props) {
       className: 'hyc-row-check',
       'aria-label': customer.name,
       checked: props.selected === true,
-      disabled: deleted,
       onChange: () => props.onToggleSelected(customer.id),
     }),
     h('button', {
       type: 'button',
       className: 'hyc-row',
       'aria-current': props.active === true ? 'true' : undefined,
-      onClick: deleted ? undefined : () => props.onSelect(customer.id),
+      onClick: () => props.onSelect(customer.id),
+      onDoubleClick: () => { if (props.active !== true) props.onSelect(customer.id) },
     },
     h('span', { className: 'hyc-row-main' },
       h('span', { className: 'hyc-row-title' },
@@ -3844,10 +3880,11 @@ function CustomerRow(props) {
     h('span', { className: 'hyc-row-side' },
       h(ScoreBadge, { score: score.score, level: score.level }),
       h(Chip, { tone }, tr('ledger.level.' + score.level)))),
-    deleted
-      ? h('span', { className: 'hyc-row-restore' },
-        h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onRestore(customer.id) }, tr('ledger.restore')))
-      : null)
+    h('span', { className: 'hyc-row-actions' },
+      h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onSelect(customer.id) }, tr('ledger.view')),
+      deleted
+        ? h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onRestore(customer.id) }, tr('ledger.restore'))
+        : null))
 }
 
 function LedgerTab(props) {
@@ -3874,7 +3911,9 @@ function LedgerTab(props) {
     return map
   }, [db.customers, db.peers, now])
   const query = search.trim().toLowerCase()
-  const suspectedCustomers = db.customers.filter(customer => !isDeleted(customer) && customer.suspectedPeer === true)
+  const activeCustomersAll = db.customers.filter(customer => !isDeleted(customer))
+  const deletedCustomersAll = db.customers.filter(customer => isDeleted(customer))
+  const suspectedCustomers = activeCustomersAll.filter(customer => customer.suspectedPeer === true)
   const rows = useMemo(() => {
     const base = db.customers.filter(customer => (showDeleted ? isDeleted(customer) : !isDeleted(customer)))
     const filtered = base.filter((customer) => {
@@ -3886,9 +3925,7 @@ function LedgerTab(props) {
       if (demandGradeFilter !== 'all' && demand !== undefined && demand.grade !== demandGradeFilter) return false
       if (hideRed && demand !== undefined && demand.red) return false
       if (query === '') return true
-      const haystack = [customer.name, customer.district, customer.industry, customer.contactName, customer.contactPhone]
-        .join(' ').toLowerCase()
-      return haystack.includes(query)
+      return customerSearchText(customer).includes(query)
     })
     const sorted = filtered.slice().sort((left, right) => {
       if (sort === 'recent') {
@@ -3903,13 +3940,52 @@ function LedgerTab(props) {
     return sorted
   }, [db.customers, stageFilter, alertOnly, alertCounts, query, sort, scores, demandMap, demandGradeFilter, hideRed, showDeleted, classFilter])
 
-  const selected = showDeleted ? null : (db.customers.find(customer => customer.id === selectedId) ?? null)
+  const selected = db.customers.find(customer => customer.id === selectedId) ?? null
   const allVisibleSelected = rows.length > 0 && rows.every(customer => selectedIds.includes(customer.id))
   const toggleSelected = (id) => setSelectedIds(current => (current.includes(id) ? current.filter(item => item !== id) : current.concat([id])))
   const toggleAllVisible = (checked) => setSelectedIds(checked ? rows.map(customer => customer.id) : [])
   const clearSelected = () => setSelectedIds([])
+  const clearDetail = () => { if (typeof onSelect === 'function') onSelect('') }
+  const goRecycle = () => { setShowDeleted(true); clearSelected(); clearDetail() }
+  const exitRecycle = () => { setShowDeleted(false); clearSelected(); clearDetail() }
+  const restoreCustomer = (id) => {
+    props.onRestoreCustomer(id)
+    setSelectedIds(current => current.filter(item => item !== id))
+    if (selectedId === id) setShowDeleted(false)
+  }
+  const emptyKind = ledgerEmptyStateKind(db.customers, query, showDeleted)
+  let emptyTitle = tr('common.none')
+  let emptyText = undefined
+  let emptyAction = undefined
+  if (emptyKind.kind === 'recycleEmpty') {
+    emptyTitle = tr('ledger.recycleEmpty')
+  } else if (emptyKind.kind === 'recycleNoMatches') {
+    emptyTitle = tr('ledger.recycleNoMatches')
+    emptyText = tr('ledger.recycleNoMatchesHint')
+    emptyAction = h(Btn, { variant: 'ghost', onClick: exitRecycle }, tr('ledger.recycleExit'))
+  } else if (emptyKind.kind === 'empty') {
+    emptyTitle = tr('ledger.empty.title')
+    emptyText = tr('ledger.empty.body')
+    emptyAction = h(Btn, { variant: 'primary', onClick: onNewCustomer }, tr('ledger.new'))
+  } else if (emptyKind.kind === 'deletedMatches') {
+    emptyTitle = tr('ledger.deletedMatches', { n: emptyKind.n })
+    emptyText = tr('ledger.deletedMatchesHint')
+    emptyAction = h(Btn, { variant: 'primary', onClick: goRecycle }, tr('ledger.goRecycle'))
+  } else if (emptyKind.kind === 'noMatches') {
+    emptyTitle = tr('ledger.noMatches')
+    emptyText = tr('ledger.noMatchesHint')
+  } else if (emptyKind.kind === 'onlyDeleted') {
+    emptyTitle = tr('ledger.onlyDeleted', { n: emptyKind.n })
+    emptyText = tr('ledger.onlyDeletedHint')
+    emptyAction = h(Btn, { variant: 'primary', onClick: goRecycle }, tr('ledger.goRecycle'))
+  }
   return h('div', { className: 'hyc-ledger' },
     h('section', { 'aria-label': tr('tab.ledger') },
+      showDeleted
+        ? h('div', { className: 'hyc-recycle-banner' },
+          h('span', null, tr('ledger.recycleBanner', { n: deletedCustomersAll.length })),
+          h(Btn, { size: 'sm', variant: 'primary', onClick: exitRecycle }, tr('ledger.recycleExit')))
+        : null,
       !showDeleted && suspectedCustomers.length > 0
         ? h('div', { className: 'hyc-suspect-banner' },
           h('span', null, tr('ledger.suspectedBanner', { n: suspectedCustomers.length })),
@@ -3978,7 +4054,11 @@ function LedgerTab(props) {
           h('input', {
             type: 'checkbox',
             checked: showDeleted,
-            onChange: (event) => { setShowDeleted(event.target.checked); setSelectedIds([]) },
+            onChange: (event) => {
+              setShowDeleted(event.target.checked)
+              setSelectedIds([])
+              clearDetail()
+            },
           }),
           tr('ledger.recycle'))),
       h('div', { className: 'hyc-list-label' },
@@ -3991,9 +4071,9 @@ function LedgerTab(props) {
           h(Btn, { size: 'sm', variant: 'ghost', onClick: clearSelected }, tr('common.cancel')))),
       rows.length === 0
         ? h(EmptyState, {
-          title: showDeleted ? tr('ledger.recycleEmpty') : (db.customers.length === 0 ? tr('ledger.empty.title') : tr('common.none')),
-          text: showDeleted ? undefined : (db.customers.length === 0 ? tr('ledger.empty.body') : undefined),
-          action: showDeleted ? undefined : (db.customers.length === 0 ? h(Btn, { variant: 'primary', onClick: onNewCustomer }, tr('ledger.new')) : undefined),
+          title: emptyTitle,
+          text: emptyText,
+          action: emptyAction,
         })
         : h('div', { className: 'hyc-list', role: 'list' },
           h('label', { className: 'hyc-checkline' },
@@ -4010,26 +4090,7 @@ function LedgerTab(props) {
             active: customer.id === selectedId,
             selected: selectedIds.includes(customer.id),
             onToggleSelected: toggleSelected,
-            onRestore: props.onRestoreCustomer,
-            onSelect,
-          })))),
-    h('section', { 'aria-label': selected === null ? '' : selected.name },
-      rows.length === 0
-        ? h(EmptyState, {
-          title: db.customers.length === 0 ? tr('ledger.empty.title') : tr('common.none'),
-          text: db.customers.length === 0 ? tr('ledger.empty.body') : undefined,
-          action: db.customers.length === 0 ? h(Btn, { variant: 'primary', onClick: onNewCustomer }, tr('ledger.new')) : undefined,
-        })
-        : h('div', { className: 'hyc-list', role: 'list' },
-          rows.map(customer => h(CustomerRow, {
-            key: customer.id,
-            customer,
-            score: scores.get(customer.id) ?? scoreOf(customer, params),
-            demand: demandMap.get(customer.id) ?? demandEvaluation(customer, Array.isArray(db.peers) ? db.peers : [], now),
-            alerts: alerts.filter(alert => alert.customerId === customer.id),
-            tr,
-            now,
-            active: customer.id === selectedId,
+            onRestore: restoreCustomer,
             onSelect,
           })))),
     h('section', { 'aria-label': selected === null ? '' : selected.name },
@@ -4058,6 +4119,7 @@ function LedgerTab(props) {
           onTogglePending: props.onTogglePending,
           onRequestDelete: props.onRequestDelete,
           onRequestTransfer: props.onRequestTransfer,
+          onRestoreCustomer: restoreCustomer,
         })))
 }
 
@@ -4065,6 +4127,8 @@ function LedgerTab(props) {
 
 function CustomerDetail(props) {
   const { customer, score, alerts, db, params, tr, now } = props
+  const deleted = isDeleted(customer)
+  const readOnly = deleted
   const [tab, setTab] = useState('overview')
   const followUp = latestFollowUpOf(db, customer.id)
   const stage = STAGE_BY_ID[customer.stage]
@@ -4073,6 +4137,15 @@ function CustomerDetail(props) {
   const tabs = ['overview', 'followups', 'delivery', 'monthly', 'timeline']
 
   return h('div', { className: 'hyc-card' },
+    deleted
+      ? h('div', { className: 'hyc-deleted-banner' },
+        h('span', null, tr('customer.deletedBanner')),
+        h(Btn, {
+          size: 'sm',
+          variant: 'primary',
+          onClick: () => props.onRestoreCustomer(customer.id),
+        }, tr('ledger.restore')))
+      : null,
     h('div', { className: 'hyc-detail-head' },
       h('div', { style: { minWidth: 0 } },
         h('h2', { className: 'hyc-detail-name' }, customer.name),
@@ -4082,16 +4155,19 @@ function CustomerDetail(props) {
           h('span', null, tr('detail.createdAt', { day: fmtDay(new Date(customer.createdAt)) })),
           h('span', null, followUp === null ? tr('detail.noLastContact') : tr('detail.lastContact', { day: fmtDay(new Date(followUp.at)) })),
           customer.pendingClassification ? h(Chip, { tone: 'warn' }, tr('customer.pendingTag')) : null,
-          customer.suspectedPeer ? h(Chip, { tone: 'error' }, tr('customer.suspectedTag')) : null)),
-      h('div', { className: 'hyc-actions' },
-        h(Btn, { onClick: () => props.onOpenForm({ kind: 'customer', customerId: customer.id }) }, tr('detail.editCustomer')),
-        h(Btn, { onClick: () => props.onOpenForm({ kind: 'advance', customerId: customer.id }) }, tr('detail.advance')),
-        h(Btn, {
-          onClick: () => props.onTogglePending(customer.id, customer.pendingClassification !== true),
-        }, customer.pendingClassification ? tr('customer.pendingUnmark') : tr('customer.pendingMark')),
-        h(Btn, { onClick: () => props.onRequestTransfer(customer.id) }, tr('customer.transferPeer')),
-        h(Btn, { variant: 'danger', onClick: () => props.onRequestDelete(customer.id) }, tr('customer.delete')),
-        h(Btn, { variant: 'primary', onClick: () => props.onOpenForm({ kind: 'followup', customerId: customer.id }) }, tr('detail.addFollowUp')))),
+          customer.suspectedPeer ? h(Chip, { tone: 'error' }, tr('customer.suspectedTag')) : null,
+          deleted ? h(Chip, { tone: 'error' }, tr('ledger.deleted')) : null)),
+      readOnly
+        ? null
+        : h('div', { className: 'hyc-actions' },
+          h(Btn, { onClick: () => props.onOpenForm({ kind: 'customer', customerId: customer.id }) }, tr('detail.editCustomer')),
+          h(Btn, { onClick: () => props.onOpenForm({ kind: 'advance', customerId: customer.id }) }, tr('detail.advance')),
+          h(Btn, {
+            onClick: () => props.onTogglePending(customer.id, customer.pendingClassification !== true),
+          }, customer.pendingClassification ? tr('customer.pendingUnmark') : tr('customer.pendingMark')),
+          h(Btn, { onClick: () => props.onRequestTransfer(customer.id) }, tr('customer.transferPeer')),
+          h(Btn, { variant: 'danger', onClick: () => props.onRequestDelete(customer.id) }, tr('customer.delete')),
+          h(Btn, { variant: 'primary', onClick: () => props.onOpenForm({ kind: 'followup', customerId: customer.id }) }, tr('detail.addFollowUp')))),
     h('div', { className: 'hyc-detail-tabs', role: 'tablist' },
       tabs.map((id) => h('button', {
         key: id,
@@ -4105,20 +4181,20 @@ function CustomerDetail(props) {
       ? h(OverviewPanel, {
         customer, score, alerts, db, params, tr, now, plays,
         onOpenForm: props.onOpenForm, onDelete: props.onDelete, onMakePrimary: props.onMakePrimary,
-        onOpenPeers: props.onOpenPeers,
+        onOpenPeers: props.onOpenPeers, readOnly,
       })
       : null,
-    tab === 'followups' ? h(FollowUpsPanel, { customer, db, tr, onOpenForm: props.onOpenForm, onDelete: props.onDelete }) : null,
-    tab === 'delivery' ? h(DeliveryPanel, { customer, db, tr, onOpenForm: props.onOpenForm, onDelete: props.onDelete }) : null,
+    tab === 'followups' ? h(FollowUpsPanel, { customer, db, tr, onOpenForm: props.onOpenForm, onDelete: props.onDelete, readOnly }) : null,
+    tab === 'delivery' ? h(DeliveryPanel, { customer, db, tr, onOpenForm: props.onOpenForm, onDelete: props.onDelete, readOnly }) : null,
     tab === 'monthly' ? h(MonthlyPanel, {
       customer, db, params, tr, now,
-      onOpenForm: props.onOpenForm, onDelete: props.onDelete, onQuickPaid: props.onQuickPaid,
+      onOpenForm: props.onOpenForm, onDelete: props.onDelete, onQuickPaid: props.onQuickPaid, readOnly,
     }) : null,
     tab === 'timeline' ? h(TimelinePanel, { customer, db, tr }) : null)
 }
 
 function OverviewPanel(props) {
-  const { customer, score, alerts, db, params, tr, plays, onOpenForm } = props
+  const { customer, score, alerts, db, params, tr, plays, onOpenForm, readOnly } = props
   const lines = (customer.lines ?? []).map(lineId => lineName(params, lineId)).filter(name => name !== '')
   return h('div', null,
     h('div', { className: 'hyc-card', style: { padding: 0, border: 0, background: 'transparent' } },
@@ -4141,6 +4217,7 @@ function OverviewPanel(props) {
       evaluation: demandEvaluation(customer, Array.isArray(db.peers) ? db.peers : [], now),
       tr,
       onOpenForm,
+      readOnly,
     }),
     h('hr', { className: 'hyc-divider' }),
     h('div', { className: 'hyc-kv' },
@@ -4158,7 +4235,7 @@ function OverviewPanel(props) {
       customer.note === '' ? null : h(KV, { label: tr('fields.note'), full: true }, customer.note)),
     h('hr', { className: 'hyc-divider' }),
     h(ContactsCard, {
-      customer, tr,
+      customer, tr, readOnly,
       onOpenForm, onDelete: props.onDelete, onMakePrimary: props.onMakePrimary,
     }),
     (() => {
@@ -4172,10 +4249,12 @@ function OverviewPanel(props) {
     h('hr', { className: 'hyc-divider' }),
     h('div', { className: 'hyc-card-head' },
       h('h3', { className: 'hyc-card-title' }, tr('detail.alerts.title')),
-      h('div', { className: 'hyc-card-extra' },
-        h(Btn, { size: 'sm', onClick: () => onOpenForm({ kind: 'change', customerId: customer.id }) }, tr('detail.addChange')),
-        h(Btn, { size: 'sm', onClick: () => onOpenForm({ kind: 'delivery', customerId: customer.id }) }, tr('detail.addDelivery')),
-        h(Btn, { size: 'sm', onClick: () => onOpenForm({ kind: 'monthly', customerId: customer.id }) }, tr('detail.addMonthly')))),
+      readOnly
+        ? null
+        : h('div', { className: 'hyc-card-extra' },
+          h(Btn, { size: 'sm', onClick: () => onOpenForm({ kind: 'change', customerId: customer.id }) }, tr('detail.addChange')),
+          h(Btn, { size: 'sm', onClick: () => onOpenForm({ kind: 'delivery', customerId: customer.id }) }, tr('detail.addDelivery')),
+          h(Btn, { size: 'sm', onClick: () => onOpenForm({ kind: 'monthly', customerId: customer.id }) }, tr('detail.addMonthly')))),
     alerts.length === 0
       ? h('p', { className: 'hyc-card-note', style: { marginBottom: 0 } }, tr('alert.empty.body'))
       : h('div', null, alerts.map(alert => h(AlertCard, { key: alert.id, alert, tr }))),
@@ -4199,7 +4278,7 @@ function AlertCard(props) {
 }
 
 function FollowUpsPanel(props) {
-  const { customer, db, tr } = props
+  const { customer, db, tr, readOnly } = props
   const records = db.followUps
     .filter(record => record.customerId === customer.id)
     .slice()
@@ -4207,22 +4286,24 @@ function FollowUpsPanel(props) {
   return h('div', null,
     h('div', { className: 'hyc-card-head' },
       h('h3', { className: 'hyc-card-title' }, tr('followup.count', { n: records.length })),
-      h(Btn, { size: 'sm', variant: 'primary', onClick: () => props.onOpenForm({ kind: 'followup', customerId: customer.id }) }, tr('detail.addFollowUp'))),
+      readOnly ? null : h(Btn, { size: 'sm', variant: 'primary', onClick: () => props.onOpenForm({ kind: 'followup', customerId: customer.id }) }, tr('detail.addFollowUp'))),
     records.length === 0
       ? h(EmptyState, { inline: true, text: tr('detail.emptyFollowUps') })
       : records.map(record => h('div', { key: record.id, className: 'hyc-record' },
         h('div', { className: 'hyc-record-head' },
           h('div', { className: 'hyc-record-title' }, fmtStamp(record.at) + ' · ' + record.channel + (record.contact === '' ? '' : ' · ' + record.contact)),
-          h('div', { className: 'hyc-record-actions' },
-            h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onOpenForm({ kind: 'followup', customerId: customer.id, recordId: record.id }) }, tr('common.edit')),
-            h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onDelete({ kind: 'followup', recordId: record.id }) }, tr('common.delete')))),
+          readOnly
+            ? null
+            : h('div', { className: 'hyc-record-actions' },
+              h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onOpenForm({ kind: 'followup', customerId: customer.id, recordId: record.id }) }, tr('common.edit')),
+              h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onDelete({ kind: 'followup', recordId: record.id }) }, tr('common.delete')))),
         h('div', { className: 'hyc-record-body' }, record.content),
         record.outcome === '' ? null : h('div', { className: 'hyc-record-body' }, tr('followup.outcome') + '：' + record.outcome),
         record.nextStep === '' ? null : h('div', { className: 'hyc-record-body' }, tr('followup.nextStep') + '：' + record.nextStep))))
 }
 
 function DeliveryPanel(props) {
-  const { customer, db, tr } = props
+  const { customer, db, tr, readOnly } = props
   const records = db.deliveries
     .filter(record => record.customerId === customer.id)
     .slice()
@@ -4230,7 +4311,7 @@ function DeliveryPanel(props) {
   return h('div', null,
     h('div', { className: 'hyc-card-head' },
       h('h3', { className: 'hyc-card-title' }, tr('detail.tabs.delivery')),
-      h(Btn, { size: 'sm', variant: 'primary', onClick: () => props.onOpenForm({ kind: 'delivery', customerId: customer.id }) }, tr('detail.addDelivery'))),
+      readOnly ? null : h(Btn, { size: 'sm', variant: 'primary', onClick: () => props.onOpenForm({ kind: 'delivery', customerId: customer.id }) }, tr('detail.addDelivery'))),
     records.length === 0
       ? h(EmptyState, { inline: true, text: tr('detail.emptyDelivery') })
       : records.map((record) => {
@@ -4245,9 +4326,11 @@ function DeliveryPanel(props) {
               ' ',
               h(Chip, { tone }, tr('delivery.rate', { rate: fmtPct(rate) })),
               record.resolved === true ? h('span', { style: { marginLeft: 6 } }, h(Chip, { tone: 'idle' }, tr('delivery.resolved'))) : null),
-            h('div', { className: 'hyc-record-actions' },
-              h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onOpenForm({ kind: 'delivery', customerId: customer.id, recordId: record.id }) }, tr('common.edit')),
-              h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onDelete({ kind: 'delivery', recordId: record.id }) }, tr('common.delete')))),
+            readOnly
+              ? null
+              : h('div', { className: 'hyc-record-actions' },
+                h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onOpenForm({ kind: 'delivery', customerId: customer.id, recordId: record.id }) }, tr('common.edit')),
+                h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onDelete({ kind: 'delivery', recordId: record.id }) }, tr('common.delete')))),
           h('div', { className: 'hyc-record-body' },
             tr('delivery.required') + ' ' + asNum(record.required) + ' ' + tr('common.people') + ' / '
             + tr('delivery.arrived') + ' ' + asNum(record.arrived) + ' ' + tr('common.people')
@@ -4257,7 +4340,7 @@ function DeliveryPanel(props) {
 }
 
 function MonthlyPanel(props) {
-  const { customer, db, params, tr, now } = props
+  const { customer, db, params, tr, now, readOnly } = props
   const records = db.months
     .filter(record => record.customerId === customer.id)
     .slice()
@@ -4265,7 +4348,7 @@ function MonthlyPanel(props) {
   return h('div', null,
     h('div', { className: 'hyc-card-head' },
       h('h3', { className: 'hyc-card-title' }, tr('detail.tabs.monthly')),
-      h(Btn, { size: 'sm', variant: 'primary', onClick: () => props.onOpenForm({ kind: 'monthly', customerId: customer.id }) }, tr('detail.addMonthly'))),
+      readOnly ? null : h(Btn, { size: 'sm', variant: 'primary', onClick: () => props.onOpenForm({ kind: 'monthly', customerId: customer.id }) }, tr('detail.addMonthly'))),
     records.length === 0
       ? h(EmptyState, { inline: true, text: tr('detail.emptyMonthly') })
       : records.map((record) => {
@@ -4275,13 +4358,15 @@ function MonthlyPanel(props) {
         return h('div', { key: record.id, className: 'hyc-record' },
           h('div', { className: 'hyc-record-head' },
             h('div', { className: 'hyc-record-title' }, record.month + ' · ' + lineName(params, record.lineId)),
-            h('div', { className: 'hyc-record-actions' },
-              status.key !== 'monthly.status.paid' ? h(Btn, {
-                size: 'sm', variant: 'ghost',
-                onClick: () => props.onQuickPaid(record),
-              }, tr('monthly.markPaid')) : null,
-              h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onOpenForm({ kind: 'monthly', customerId: customer.id, recordId: record.id }) }, tr('common.edit')),
-              h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onDelete({ kind: 'monthly', recordId: record.id }) }, tr('common.delete')))),
+            readOnly
+              ? null
+              : h('div', { className: 'hyc-record-actions' },
+                status.key !== 'monthly.status.paid' ? h(Btn, {
+                  size: 'sm', variant: 'ghost',
+                  onClick: () => props.onQuickPaid(record),
+                }, tr('monthly.markPaid')) : null,
+                h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onOpenForm({ kind: 'monthly', customerId: customer.id, recordId: record.id }) }, tr('common.edit')),
+                h(Btn, { size: 'sm', variant: 'ghost', onClick: () => props.onDelete({ kind: 'monthly', recordId: record.id }) }, tr('common.delete')))),
           h('div', { className: 'hyc-record-body' },
             tr('monthly.revenue') + ' ' + yuan(revenue) + ' · ' + tr('monthly.cost') + ' ' + yuan(cost) + ' · ' + tr('monthly.profit') + ' ' + yuan(revenue - cost)),
           h('div', { className: 'hyc-record-body' },
@@ -4350,17 +4435,19 @@ function PeerRegionLine(props) {
 }
 
 function ContactsCard(props) {
-  const { customer, tr } = props
+  const { customer, tr, readOnly } = props
   const contacts = Array.isArray(customer.contacts) ? customer.contacts : []
   return h('div', { className: 'hyc-contacts-card' },
     h('div', { className: 'hyc-card-head' },
       h('h3', { className: 'hyc-card-title' },
         tr('detail.contacts.title'),
         contacts.length === 0 ? null : ' · ' + tr('detail.contacts.count', { n: contacts.length })),
-      h(Btn, {
-        size: 'sm',
-        onClick: () => props.onOpenForm({ kind: 'contact', customerId: customer.id }),
-      }, tr('detail.contacts.add'))),
+      readOnly
+        ? null
+        : h(Btn, {
+          size: 'sm',
+          onClick: () => props.onOpenForm({ kind: 'contact', customerId: customer.id }),
+        }, tr('detail.contacts.add'))),
     contacts.length === 0
       ? h(EmptyState, { inline: true, text: tr('detail.contacts.empty') })
       : h('div', { className: 'hyc-contact-list' }, contacts.map(contact => h(ContactListItem, {
@@ -4371,33 +4458,36 @@ function ContactsCard(props) {
         onOpenForm: props.onOpenForm,
         onDelete: props.onDelete,
         onMakePrimary: props.onMakePrimary,
+        readOnly: props.readOnly,
       }))))
 }
 
 function ContactListItem(props) {
-  const { contact, customer, tr } = props
+  const { contact, customer, tr, readOnly } = props
   return h('div', { className: 'hyc-contact' },
     h('div', { className: 'hyc-contact-head' },
       h('span', { className: 'hyc-contact-name' },
         contactDisplayName(contact, tr),
         contact.title === '' ? null : h('span', { className: 'hyc-contact-title' }, contact.title),
         contact.isPrimary ? h(Chip, { tone: 'brand' }, tr('detail.contacts.primary')) : null),
-      h('div', { className: 'hyc-contact-actions' },
-        contact.isPrimary ? null : h(Btn, {
-          size: 'sm',
-          variant: 'ghost',
-          onClick: () => props.onMakePrimary(customer.id, contact),
-        }, tr('detail.contacts.makePrimary')),
-        h(Btn, {
-          size: 'sm',
-          variant: 'ghost',
-          onClick: () => props.onOpenForm({ kind: 'contact', customerId: customer.id, contactId: contact.id }),
-        }, tr('common.edit')),
-        h(Btn, {
-          size: 'sm',
-          variant: 'ghost',
-          onClick: () => props.onDelete({ kind: 'contact', customerId: customer.id, contactId: contact.id }),
-        }, tr('common.delete')))),
+      readOnly
+        ? null
+        : h('div', { className: 'hyc-contact-actions' },
+          contact.isPrimary ? null : h(Btn, {
+            size: 'sm',
+            variant: 'ghost',
+            onClick: () => props.onMakePrimary(customer.id, contact),
+          }, tr('detail.contacts.makePrimary')),
+          h(Btn, {
+            size: 'sm',
+            variant: 'ghost',
+            onClick: () => props.onOpenForm({ kind: 'contact', customerId: customer.id, contactId: contact.id }),
+          }, tr('common.edit')),
+          h(Btn, {
+            size: 'sm',
+            variant: 'ghost',
+            onClick: () => props.onDelete({ kind: 'contact', customerId: customer.id, contactId: contact.id }),
+          }, tr('common.delete')))),
     h('div', { className: 'hyc-contact-meta' },
       contactRoleChip(contact, tr),
       h('span', null, tr('contact.levelValue', { level: contact.level })),
@@ -6656,10 +6746,12 @@ function DemandCard(props) {
   return h('div', { className: 'hyc-demand-card' },
     h('div', { className: 'hyc-card-head' },
       h('h3', { className: 'hyc-card-title' }, tr('demand.title')),
-      h(Btn, {
-        size: 'sm',
-        onClick: () => props.onOpenForm({ kind: 'demand', customerId: customer.id }),
-      }, tr('demand.edit'))),
+      props.readOnly === true
+        ? null
+        : h(Btn, {
+          size: 'sm',
+          onClick: () => props.onOpenForm({ kind: 'demand', customerId: customer.id }),
+        }, tr('demand.edit'))),
     h('div', { className: 'hyc-demand-head' },
       h('div', { className: 'hyc-demand-score' },
         h('span', { className: 'hyc-demand-score-num' }, evaluation.score),
